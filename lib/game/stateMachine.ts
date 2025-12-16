@@ -98,6 +98,13 @@ export class StateMachine {
   ): boolean {
     return enemiesDefeated || partyWiped;
   }
+
+  /**
+   * Forcing state override (for dev/testing/admin tools)
+   */
+  overrideState(newState: GameState): void {
+    this.currentState = newState;
+  }
 }
 
 /**
@@ -118,7 +125,19 @@ export function createStateMachine(
       location: "Starting Area",
     },
     pendingRolls: [],
-    worldFlags: {},
+    campaignSeed: {
+      theme: "High Fantasy",
+      worldTension: 10,
+      majorNPCs: [],
+      questFlags: {},
+      worldEvents: [],
+    },
+    worldFlags: {}, // Keep for backward compat
+    combat: {
+      round: 0,
+      enemies: [],
+    },
+    pendingActions: {},
   };
 
   return new StateMachine(initialState);

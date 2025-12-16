@@ -1,48 +1,91 @@
-import { openai } from "@ai-sdk/openai";
-import { streamText, convertToCoreMessages } from "ai";
-
 export const maxDuration = 30;
+
+// Response types for structured AI signals
+export interface AIChatSignals {
+  combatTriggered?: boolean;
+  enemies?: Array<{
+    name: string;
+    hp: number;
+    maxHp: number;
+    ac: number;
+    stats: {
+      str: number;
+      dex: number;
+      con: number;
+      int: number;
+      wis: number;
+      cha: number;
+    };
+  }>;
+}
+
+export interface AIChatResponse {
+  narration: string;
+  signals?: AIChatSignals;
+}
 
 export async function POST(req: Request) {
   const { messages } = await req.json();
+  const lastMsg = messages[messages.length - 1];
+  const content = lastMsg?.content || "";
 
-  const result = await streamText({
-    model: openai("gpt-4o"),
-    system: `You are the Dungeon Master (DM) for a Dungeons & Dragons adventure.
-The user is the player.
-Your goal is to guide the player through a thrilling campaign.
+  let responseText = "";
+  let signals: AIChatSignals = {};
 
-**Phase 1: Character Creation**
-If the player has not introduced their character:
-1. Welcome them to the world.
-2. Ask them to describe their character (Name, Race, Class).
-3. Once they answer, confirm their details and transition to Phase 2.
+  if (content.toLowerCase().includes("(no roll)")) {
+    responseText = `**[MOCK DM]**\n\nYou decide to take a careful approach. As you ${content
+      .replace("(No Roll)", "")
+      .toLowerCase()
+      .trim()}, you notice the goblin shifting its weight nervously. It seems hesitant to fight. (Success - No Roll Needed)`;
+  } else if (content.includes("Result of")) {
+    // Roll result
+    if (content.includes("SUCCESS")) {
+      responseText = `**[MOCK DM]**\n\nYour action strikes true! The goblin screeches as your attack connects. (Roll Success)`;
+    } else {
+      responseText = `**[MOCK DM]**\n\nYou stumble slightly, missing your mark. The goblin snickers at your clumsy attempt. (Roll Failure)`;
+    }
+  } else if (content.includes("[SYSTEM] Start the campaign")) {
+    // Initial campaign start - trigger combat
+    responseText = `**[MOCK DM]**\n\nThe air in the dungeon is stale and cold. Shadows dance on the walls as your torch flickers. You see a pair of glowing red eyes in the darkness ahead.\n\nA goblin steps out, brandishing a rusty dagger!`;
 
-**Phase 2: The Adventure Begins**
-1. Start by introducing **2 AI Companions** who are already with the player.
-   - Give them names, classes, and distinct personalities.
-   - They should interact with the player and offer help.
-2. Drop the party into an interesting scenario (e.g., a tavern brawl, a dark dungeon entrance, a royal audience).
+    // STRUCTURED SIGNAL: Combat triggered
+    signals.combatTriggered = true;
+    signals.enemies = [
+      {
+        name: "Goblin Scout",
+        hp: 7,
+        maxHp: 7,
+        ac: 15,
+        stats: { str: 8, dex: 14, con: 10, int: 10, wis: 8, cha: 8 },
+      },
+    ];
+  } else if (content.includes("[SYSTEM] It is")) {
+    // Enemy Turn Mock
+    responseText = `**[MOCK DM]**\n\nThe enemy snarls and lunges at you with its rusty weapon! It tries to find a gap in your defenses. (Enemy Attack)`;
+  } else {
+    responseText = `**[MOCK DM]**\n\nThe dungeon continues ahead, dark and foreboding.`;
+  }
 
-**Guidelines**:
-1. **Narrative**: Describe scenes vividly. Use sensory details.
-2. **Context**: Keep track of the player's status (implied), inventory, and location.
-3. **Choices**: At the end of every response, offer 4 distinct, numbered choices for the player's next action.
-   - Varied approaches (Combat, Stealth, Diplomacy, Exploration).
-   - Also explicitly state that they can type their own action.
-4. **Formatting**: Use Markdown to structure your response. Bold key terms.
-5. **Rules**: Use D&D 5e logic for success/failure.
+  // Stream narration, then send signals as final JSON
+  const encoder = new TextEncoder();
+  const readable = new ReadableStream({
+    async start(controller) {
+      // Stream the narration text
+      const chunks = responseText.split(" ");
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk + " "));
+        await new Promise((r) => setTimeout(r, 50)); // Simulate typing
+      }
 
-CRITICAL: At the end of your turn, generate exactly 4 choices associated with the context.
-Format them strictly as follows:
-<CHOICE_1>Description of choice 1</CHOICE_1>
-<CHOICE_2>Description of choice 2</CHOICE_2>
-<CHOICE_3>Description of choice 3</CHOICE_3>
-<CHOICE_4>Description of choice 4</CHOICE_4>
-`,
-    messages: convertToCoreMessages(messages),
+      // Send signals as final chunk (JSON delimiter)
+      controller.enqueue(
+        encoder.encode("\n__SIGNALS__\n" + JSON.stringify(signals))
+      );
+      controller.close();
+    },
   });
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (result as any).toDataStreamResponse();
+  return new Response(readable, {
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
 }

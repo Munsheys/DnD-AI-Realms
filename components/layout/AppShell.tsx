@@ -25,6 +25,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { name: "Join Party", href: "/campaign/join", icon: UserPlus },
   ];
 
+  // Check if we are in Gameplay mode
+  const isGameplay = pathname?.includes("/play");
+
+  if (isGameplay) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-200 font-sans selection:bg-indigo-500/30">
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen bg-slate-950 text-slate-200 font-sans selection:bg-indigo-500/30">
       {/* Sidebar */}

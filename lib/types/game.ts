@@ -20,6 +20,21 @@ export interface Campaign {
   createdAt: number;
 }
 
+// Item system with explicit capabilities and usage tracking
+export interface Item {
+  id: string;
+  name: string;
+  type: "weapon" | "armor" | "consumable" | "tool" | "quest";
+  equipped: boolean;
+  charges?: number; // For consumables
+  maxCharges?: number;
+  properties?: {
+    damage?: string; // "1d6"
+    armorClass?: number;
+    effect?: string; // "Heals 2d4+2 HP"
+  };
+}
+
 export interface Character {
   id: string;
   userId: string;
@@ -34,10 +49,14 @@ export interface Character {
     wis: number;
     cha: number;
   };
-  inventory: string[];
+  inventory: Item[]; // Structured items with capabilities
   hp: number;
   maxHp: number;
   conditions: string[]; // e.g., "poisoned", "blessed"
+  spellSlots?: {
+    current: number;
+    max: number;
+  };
 }
 
 export interface PlayerState {
@@ -47,6 +66,19 @@ export interface PlayerState {
   isConnected: boolean;
   hasSubmittedAction: boolean;
   currentAction?: string;
+}
+
+// Campaign Seed: Persistent world state to prevent narrative drift
+export interface CampaignSeed {
+  theme: string; // "Dark Fantasy", "High Adventure", etc.
+  worldTension: number; // 0-100: escalating danger
+  majorNPCs: Array<{
+    name: string;
+    relationship: "ally" | "enemy" | "neutral";
+    lastInteraction?: string;
+  }>;
+  questFlags: Record<string, boolean>; // "rescued_merchant", "defeated_dragon"
+  worldEvents: string[]; // ["Village burned", "King assassinated"]
 }
 
 export interface GameState {
@@ -62,7 +94,30 @@ export interface GameState {
     location: string;
   };
   pendingRolls: DiceRoll[];
-  worldFlags: Record<string, any>; // Quest progress, NPC states, etc.
+  campaignSeed: CampaignSeed; // NEW: Persistent world state
+  worldFlags: Record<string, any>; // DEPRECATED: Migrate to campaignSeed.questFlags
+  combat: {
+    isActive: boolean;
+    round: number;
+    enemies: Enemy[];
+  };
+  pendingActions: Record<string, string>; // characterId -> action text
+}
+
+export interface Enemy {
+  id: string;
+  name: string;
+  hp: number;
+  maxHp: number;
+  ac: number;
+  stats: {
+    str: number;
+    dex: number;
+    con: number;
+    int: number;
+    wis: number;
+    cha: number;
+  };
 }
 
 export interface DiceRoll {
@@ -72,6 +127,7 @@ export interface DiceRoll {
   modifier: number;
   difficultyClass: number;
   result?: number;
+  naturalResult?: number; // Raw die roll for Crits
   success?: boolean;
 }
 

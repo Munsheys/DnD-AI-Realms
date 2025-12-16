@@ -18,6 +18,7 @@ export function performRoll(roll: DiceRoll): DiceRoll {
   return {
     ...roll,
     result: total,
+    naturalResult: rawRoll,
     success: total >= roll.difficultyClass,
   };
 }
