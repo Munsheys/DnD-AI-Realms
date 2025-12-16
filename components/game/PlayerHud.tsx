@@ -394,8 +394,8 @@ export function PlayerHud({ character, onItemReference }: PlayerHudProps) {
         </div>
 
         {/* Bottom Half: Persistent Stats */}
-        <div className="h-[45%] shrink-0 bg-slate-950 p-5 overflow-y-auto border-t border-indigo-500/10 shadow-[0_-10px_40px_rgba(0,0,0,0.5)] z-10">
-          <div className="flex items-center justify-between mb-6">
+        <div className="h-[35%] shrink-0 bg-slate-950 p-3 border-t border-indigo-500/10 shadow-[0_-10px_40px_rgba(0,0,0,0.5)] z-10 flex flex-col">
+          <div className="flex items-center justify-between mb-3 shrink-0">
             <h3 className="text-sm font-bold text-slate-100 uppercase tracking-widest flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-indigo-400" />
               Character Sheet
@@ -422,39 +422,37 @@ export function PlayerHud({ character, onItemReference }: PlayerHudProps) {
             </div>
           </div>
 
-          <div className="space-y-6">
-            <div>
-              <div className="grid grid-cols-3 gap-2">
-                {Object.entries(character.stats).map(([stat, val]) => {
-                  const modifier = Math.floor((val - 10) / 2);
-                  return (
-                    <div
-                      key={stat}
-                      className="bg-slate-900 border border-slate-800 rounded p-2 text-center"
-                    >
-                      <div className="text-[10px] text-slate-500 uppercase font-bold mb-1">
-                        {stat}
-                      </div>
-                      <div className="text-xl font-bold text-slate-200 leading-none mb-1">
-                        {val}
-                      </div>
-                      <div
-                        className={cn(
-                          "text-xs font-bold",
-                          modifier > 0
-                            ? "text-emerald-400"
-                            : modifier < 0
-                            ? "text-rose-400"
-                            : "text-slate-500"
-                        )}
-                      >
-                        {modifier >= 0 ? "+" : ""}
-                        {modifier}
-                      </div>
+          <div className="flex-1 flex flex-col h-full">
+            <div className="grid grid-cols-3 gap-2 h-full">
+              {Object.entries(character.stats).map(([stat, val]) => {
+                const modifier = Math.floor((val - 10) / 2);
+                return (
+                  <div
+                    key={stat}
+                    className="bg-slate-900 border border-slate-800 rounded p-3 flex flex-col items-center justify-center"
+                  >
+                    <div className="text-xs text-slate-500 uppercase font-bold mb-2">
+                      {stat}
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="text-2xl font-bold text-slate-200 leading-none mb-1">
+                      {val}
+                    </div>
+                    <div
+                      className={cn(
+                        "text-sm font-bold",
+                        modifier > 0
+                          ? "text-emerald-400"
+                          : modifier < 0
+                          ? "text-rose-400"
+                          : "text-slate-500"
+                      )}
+                    >
+                      {modifier >= 0 ? "+" : ""}
+                      {modifier}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

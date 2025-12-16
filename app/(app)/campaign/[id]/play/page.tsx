@@ -757,7 +757,7 @@ export default function GameplayPage() {
             <NarrativeDisplay messages={messages} isTyping={isAiThinking} />
 
             {/* Global Auto Roll Toggle */}
-            <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 bg-slate-900/80 p-2 rounded-xl border border-slate-700 backdrop-blur pointer-events-auto">
+            <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 bg-slate-900/80 p-2 rounded-xl border border-slate-700 backdrop-blur pointer-events-auto">
               <Label
                 htmlFor="global-auto-roll"
                 className="text-[10px] font-bold text-slate-400 cursor-pointer"
