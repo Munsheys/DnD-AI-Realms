@@ -8,7 +8,8 @@ export type EntityType =
   | "location"
   | "effect"
   | "quest"
-  | "spell";
+  | "spell"
+  | "player"; // NEW: Player is now an entity
 
 export type EntityStatus = "active" | "destroyed" | "hidden" | "completed";
 
@@ -23,6 +24,7 @@ export interface WorldEntity {
 
   // Lifecycle tracking
   status: EntityStatus;
+  persistence: "persistent" | "scene-local";
   lastModified: number;
 
   // Type-specific data (discriminated union)
@@ -33,7 +35,63 @@ export interface WorldEntity {
     | LocationData
     | EffectData
     | QuestData
-    | SpellData;
+    | SpellData
+    | PlayerData; // NEW: Added PlayerData
+}
+
+// ... (Existing interfaces: ItemData, NPCData, etc. - skipping for brevity)
+
+// NEW: Player Data
+export interface PlayerData {
+  userId: string;
+  race: string;
+  class: string;
+  level: number;
+  xp: number;
+  stats: {
+    str: number;
+    dex: number;
+    con: number;
+    int: number;
+    wis: number;
+    cha: number;
+  };
+  spellSlots: {
+    current: number;
+    max: number;
+  };
+  hp: number;
+  maxHp: number;
+  gold: number;
+  // Entity Links
+  inventoryIds: string[];
+  equippedIds: string[];
+  knownSpellIds: string[];
+}
+
+// ... (Existing EntityCreationSignal and EntityModificationSignal)
+
+export interface EntityCreationSignal {
+  type: EntityType;
+  name: string;
+  description: string;
+  data:
+    | ItemData
+    | NPCData
+    | EnemyData
+    | LocationData
+    | EffectData
+    | QuestData
+    | SpellData
+    | PlayerData;
+}
+
+// ... (Existing helper type guards)
+
+export function isPlayerEntity(
+  entity: WorldEntity
+): entity is WorldEntity & { data: PlayerData } {
+  return entity.type === "player";
 }
 
 // ============================================================================
@@ -93,7 +151,22 @@ export interface LocationData {
   parentLocationId?: string; // entityId of parent location (e.g., room -> dungeon)
   isDiscovered: boolean;
   features: string[]; // e.g., ["dark", "trapped", "magical", "abandoned"]
-  connectedLocationIds?: string[]; // entityIds of connected locations
+  connectedLocationIds: string[]; // entityIds of connected locations (scene graph)
+  dangerLevel: number; // 0.0 - 1.0: combat probability (0.0 = safe, 1.0 = guaranteed combat)
+  difficultyRating: number; // Independent scalar for encounter strength (higher = stronger/more enemies)
+  sceneType: "MAIN_PATH" | "BRANCH";
+  pathDepth: number; // Global depth from start
+  branchId?: string; // Unique ID for the specific branch path
+  branchTier: number; // Nesting level (0 = Spine, 1 = Branch, 2 = Branch from Branch)
+  branchDepth: number; // Depth relative to the branch origin
+  continuationAttempts: number; // Momentum tracking for forward growth
+  branchForkAttempts: number; // Momentum tracking for side growth
+  x: number; // Spatial X coordinate
+  y: number; // Spatial Y coordinate
+  turnCounter: number;
+  maxDifficultyReached: number;
+  startingDangerLevel: number;
+  childEntityIds?: string[]; // Entities that exist within this scene (NPCs, items, etc.)
 }
 
 // Effect Data - Temporary status effects
@@ -156,7 +229,8 @@ export interface EntityCreationSignal {
     | LocationData
     | EffectData
     | QuestData
-    | SpellData;
+    | SpellData
+    | PlayerData;
 }
 
 export interface EntityModificationSignal {

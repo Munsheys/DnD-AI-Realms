@@ -1,121 +1,87 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { useUser } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createCampaign } from "@/lib/db/campaigns";
-import { Campaign } from "@/lib/types/game";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
+import { createLobbyAction } from "@/lib/actions/lobby";
 import { Loader2 } from "lucide-react";
 
 export default function CreateCampaignPage() {
-  const router = useRouter();
-  const { user } = useUser();
-  const [loading, setLoading] = useState(false);
-
-  const [formData, setFormData] = useState({
-    name: "",
-    theme: "High Fantasy",
-    difficulty: "Balanced",
-  });
+  const [hostName, setHostName] = useState("");
+  const [campaignName, setCampaignName] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!hostName || !campaignName) return;
 
-    setLoading(true);
-    try {
-      const campaignData: Omit<Campaign, "id" | "createdAt" | "status"> = {
-        hostId: user.id,
-        name: formData.name,
-        theme: formData.theme as Campaign["theme"],
-        difficulty: formData.difficulty as Campaign["difficulty"],
-      };
-
-      const id = await createCampaign(campaignData);
-      router.push(`/campaign/${id}/lobby`);
-    } catch (error) {
-      console.error("Failed to create campaign:", error);
-    } finally {
-      setLoading(false);
-    }
+    setIsLoading(true);
+    await createLobbyAction(hostName, campaignName);
+    // Redirect happens in action
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-8">
-      <h1 className="text-3xl font-bold text-white">Start New Campaign</h1>
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+      <Card className="w-full max-w-md bg-slate-900 border-slate-800 text-white">
+        <CardHeader>
+          <CardTitle className="text-2xl text-indigo-400">
+            Create New Campaign
+          </CardTitle>
+          <CardDescription className="text-slate-400">
+            Start a new multiplayer adventure as the Host.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div className="space-y-2">
+              <Label htmlFor="hostName">Your Name (Host)</Label>
+              <Input
+                id="hostName"
+                value={hostName}
+                onChange={(e) => setHostName(e.target.value)}
+                placeholder="Ex. DungeonMaster42"
+                className="bg-slate-950 border-slate-700"
+                required
+              />
+            </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-lg border border-slate-800 bg-slate-900/50 p-8 space-y-6"
-      >
-        <div className="space-y-2">
-          <Label htmlFor="name" className="text-slate-200">
-            Campaign Name
-          </Label>
-          <Input
-            id="name"
-            placeholder="The Tales of..."
-            className="bg-slate-950 border-slate-800"
-            value={formData.name}
-            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            required
-          />
-        </div>
+            <div className="space-y-2">
+              <Label htmlFor="campaignName">Campaign Name</Label>
+              <Input
+                id="campaignName"
+                value={campaignName}
+                onChange={(e) => setCampaignName(e.target.value)}
+                placeholder="Ex. The Curse of Strahd"
+                className="bg-slate-950 border-slate-700"
+                required
+              />
+            </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-2">
-            <Label htmlFor="theme" className="text-slate-200">
-              Theme
-            </Label>
-            <select
-              id="theme"
-              className="w-full bg-slate-950 border border-slate-800 rounded-md p-2 text-sm text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              value={formData.theme}
-              onChange={(e) =>
-                setFormData({ ...formData, theme: e.target.value })
-              }
+            <Button
+              type="submit"
+              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold h-12"
+              disabled={isLoading || !hostName || !campaignName}
             >
-              <option value="High Fantasy">High Fantasy</option>
-              <option value="Dark Fantasy">Dark Fantasy</option>
-              <option value="Sci-Fi">Sci-Fi</option>
-              <option value="Cyberpunk">Cyberpunk</option>
-              <option value="Horror">Horror</option>
-            </select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="difficulty" className="text-slate-200">
-              Difficulty
-            </Label>
-            <select
-              id="difficulty"
-              className="w-full bg-slate-950 border border-slate-800 rounded-md p-2 text-sm text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              value={formData.difficulty}
-              onChange={(e) =>
-                setFormData({ ...formData, difficulty: e.target.value })
-              }
-            >
-              <option value="Story">Story</option>
-              <option value="Balanced">Balanced</option>
-              <option value="Hardcore">Hardcore</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="pt-4">
-          <Button
-            type="submit"
-            className="w-full bg-indigo-600 hover:bg-indigo-700 font-bold"
-            disabled={loading}
-          >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-            Create Campaign
-          </Button>
-        </div>
-      </form>
+              {isLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Creating...
+                </>
+              ) : (
+                "Create Lobby"
+              )}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

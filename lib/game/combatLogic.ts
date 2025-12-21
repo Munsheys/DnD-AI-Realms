@@ -1,22 +1,160 @@
 import { GameState, Character, Enemy } from "@/lib/types/game";
 import { calculateInitiative } from "./diceEngine";
+import { WorldEntity, LocationData, EnemyData } from "@/lib/types/entity";
+import { isLocationEntity } from "@/lib/types/entity";
+
+/**
+ * Combat Probability System
+ * 
+ * Formula:
+ * - dangerLevel = 0.7 → range(1-7) vs range(1-3)
+ * - Roll both dice, if danger roll > safety roll → combat
+ * - If equal → no combat
+ * 
+ * Thresholds (automatic combat on scene entry):
+ * - Easy mode: dangerLevel >= 0.95
+ * - Normal mode: dangerLevel >= 0.9
+ * - Hard mode: dangerLevel >= 0.8
+ */
+
+export interface CombatCheckResult {
+  combatTriggered: boolean;
+  dangerRoll?: number;
+  safetyRoll?: number;
+  currentDangerLevel: number;
+  reason: string;
+}
+
+/**
+ * Dual-dice combat probability check
+ * Based on scene dangerLevel (0.0 - 1.0)
+ */
+export function checkCombatProbability(dangerLevel: number): CombatCheckResult {
+  // Clamp danger level
+  const clampedDanger = Math.max(0, Math.min(1, dangerLevel));
+  
+  // Calculate dice ranges
+  const dangerRange = Math.max(1, Math.floor(clampedDanger * 10)); // 0.7 → 7
+  const safetyRange = Math.max(1, Math.floor((1 - clampedDanger) * 10)); // 0.3 → 3
+  
+  // Roll both dice
+  const dangerRoll = Math.floor(Math.random() * dangerRange) + 1;
+  const safetyRoll = Math.floor(Math.random() * safetyRange) + 1;
+  
+  const combatTriggered = dangerRoll > safetyRoll;
+  
+  return {
+    combatTriggered,
+    dangerRoll,
+    safetyRoll,
+    currentDangerLevel: clampedDanger,
+    reason: combatTriggered
+      ? `Danger roll (${dangerRoll}) > Safety roll (${safetyRoll})`
+      : dangerRoll === safetyRoll
+      ? `Tied rolls (${dangerRoll} = ${safetyRoll}) - No combat`
+      : `Safety roll (${safetyRoll}) > Danger roll (${dangerRoll})`,
+  };
+}
+
+/**
+ * Check if scene danger exceeds threshold for automatic combat
+ * Thresholds based on campaign difficulty
+ */
+export function shouldAutoTriggerCombat(
+  dangerLevel: number,
+  difficulty: "Story" | "Balanced" | "Hardcore"
+): boolean {
+  const thresholds = {
+    Story: 0.95,
+    Balanced: 0.9,
+    Hardcore: 0.8,
+  };
+  
+  return dangerLevel >= thresholds[difficulty];
+}
+
+/**
+ * Assess risk factor of a player action
+ * Returns a value to add to current dangerLevel (0.0 - 0.3)
+ */
+export function assessActionRisk(actionText: string): number {
+  const lower = actionText.toLowerCase();
+  
+  // High risk actions (+0.2 - 0.3)
+  if (
+    lower.includes("attack") ||
+    lower.includes("charge") ||
+    lower.includes("break down") ||
+    lower.includes("smash") ||
+    lower.includes("destroy")
+  ) {
+    return 0.25;
+  }
+  
+  // Medium risk actions (+0.1 - 0.15)
+  if (
+    lower.includes("investigate") ||
+    lower.includes("search") ||
+    lower.includes("open") ||
+    lower.includes("touch") ||
+    lower.includes("take")
+  ) {
+    return 0.1;
+  }
+  
+  // Low risk actions (+0.05)
+  if (
+    lower.includes("sneak") ||
+    lower.includes("hide") ||
+    lower.includes("whisper") ||
+    lower.includes("carefully")
+  ) {
+    return 0.05;
+  }
+  
+  // Safe actions (0)
+  if (
+    lower.includes("wait") ||
+    lower.includes("observe") ||
+    lower.includes("listen") ||
+    lower.includes("rest")
+  ) {
+    return 0;
+  }
+  
+  // Default: slight risk
+  return 0.05;
+}
+
+/**
+ * Helper to extract initiative-relevant stats from different entity types
+ */
+function getInitiativeStats(entity: WorldEntity): { id: string; stats: { dex: number } } {
+  if (entity.type === "player") {
+    return { id: entity.id, stats: { dex: (entity.data as any).stats.dex } };
+  } else if (entity.type === "enemy") {
+    return { id: entity.id, stats: { dex: (entity.data as any).stats.dex } };
+  }
+  return { id: entity.id, stats: { dex: 10 } };
+}
 
 /**
  * Starts a combat encounter
  */
 export function startCombat(
   state: GameState,
-  characters: Character[],
-  enemies: Enemy[]
+  playerEntityIds: string[],
+  enemyEntityIds: string[]
 ): GameState {
-  // 1. Combine all combatants for initiative roll
+  // 1. Fetch entities from registry
   const combatants = [
-    ...characters.map((c) => ({ id: c.id, stats: c.stats })),
-    ...enemies.map((e) => ({ id: e.id, stats: e.stats })),
-  ];
+    ...playerEntityIds.map(id => state.entities[id]),
+    ...enemyEntityIds.map(id => state.entities[id])
+  ].filter(Boolean);
 
-  // 2. Roll Initiative
-  const turnOrder = calculateInitiative(combatants);
+  // 2. Roll Initiative using engine logic
+  const initiativeCombatants = combatants.map(e => getInitiativeStats(e));
+  const turnOrder = calculateInitiative(initiativeCombatants);
 
   // 3. Return updated state
   return {
@@ -27,7 +165,8 @@ export function startCombat(
     combat: {
       isActive: true,
       round: 1,
-      enemies: enemies,
+      enemies: [], // DEPRECATED: use enemyIds
+      enemyIds: enemyEntityIds,
     },
   };
 }

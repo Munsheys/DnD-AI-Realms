@@ -107,12 +107,16 @@ export class StateMachine {
   }
 }
 
+// NEW: Import type to help with signatures
+import { WorldEntity } from "@/lib/types/entity";
+
 /**
  * Factory function to create a new game state machine
  */
 export function createStateMachine(
   campaignId: string,
-  sessionId: string
+  sessionId: string,
+  initialEntities: Record<string, WorldEntity> = {} // NEW: Allow bootstrapping
 ): StateMachine {
   const initialState: GameState = {
     campaignId,
@@ -133,9 +137,12 @@ export function createStateMachine(
       worldEvents: [],
     },
     worldFlags: {}, // Keep for backward compat
+    entities: initialEntities, // NEW: Use provided entities
     combat: {
+      isActive: false,
       round: 0,
       enemies: [],
+      enemyIds: [], // NEW: Initialize empty enemy IDs
     },
     pendingActions: {},
   };

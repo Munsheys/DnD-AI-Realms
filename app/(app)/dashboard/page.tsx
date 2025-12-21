@@ -7,6 +7,7 @@ import { PlusCircle, Sword, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { getUserCampaigns } from "@/lib/db/campaigns";
 import { Campaign } from "@/lib/types/game";
+import { CreateCampaignDialog } from "@/components/dashboard/CreateCampaignDialog";
 
 export default function Dashboard() {
   const { user, isLoaded } = useUser();
@@ -54,14 +55,16 @@ export default function Dashboard() {
       {/* Campaign Gallery Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
         {/* Create New Card (Always First/Last) */}
-        <Link href="/campaign/create" className="group">
-          <Card className="h-full bg-slate-900/50 border-slate-800 border-dashed hover:border-indigo-500 hover:bg-indigo-500/5 transition-all cursor-pointer flex items-center justify-center min-h-[200px]">
-            <CardContent className="flex flex-col items-center justify-center text-slate-500 group-hover:text-indigo-400 transition-colors">
-              <PlusCircle className="w-10 h-10 mb-2" />
-              <span className="font-semibold">Create New Campaign</span>
-            </CardContent>
-          </Card>
-        </Link>
+        <CreateCampaignDialog>
+          <div className="group h-full">
+            <Card className="h-full bg-slate-900/50 border-slate-800 border-dashed hover:border-indigo-500 hover:bg-indigo-500/5 transition-all cursor-pointer flex items-center justify-center min-h-[200px]">
+              <CardContent className="flex flex-col items-center justify-center text-slate-500 group-hover:text-indigo-400 transition-colors">
+                <PlusCircle className="w-10 h-10 mb-2" />
+                <span className="font-semibold">Create New Campaign</span>
+              </CardContent>
+            </Card>
+          </div>
+        </CreateCampaignDialog>
 
         {/* Existing Campaigns */}
         {campaigns.map((campaign) => (

@@ -1,3 +1,5 @@
+import { WorldEntity } from "@/lib/types/entity";
+
 export type Phase =
   | "INIT"
   | "NARRATION"
@@ -14,6 +16,7 @@ export interface Campaign {
   hostId: string;
   name: string;
   description?: string;
+  campaignType: "STORY" | "DUNGEON_RUN"; // NEW: Explicit campaign type
   theme: "High Fantasy" | "Dark Fantasy" | "Sci-Fi" | "Cyberpunk" | "Horror";
   difficulty: "Story" | "Balanced" | "Hardcore";
   status: "LOBBY" | "ACTIVE" | "PAUSED" | "COMPLETED";
@@ -49,7 +52,10 @@ export interface Character {
     wis: number;
     cha: number;
   };
-  inventory: Item[]; // Structured items with capabilities
+  inventory: Item[]; // DEPRECATED: Will migrate to inventoryIds
+  inventoryIds?: string[]; // NEW: Entity IDs for inventory items
+  equippedIds?: string[]; // NEW: Entity IDs for equipped items
+  knownSpellIds?: string[]; // NEW: Entity IDs for known spells
   hp: number;
   maxHp: number;
   conditions: string[]; // e.g., "poisoned", "blessed"
@@ -57,6 +63,7 @@ export interface Character {
     current: number;
     max: number;
   };
+  gold: number;
 }
 
 export interface PlayerState {
@@ -96,12 +103,18 @@ export interface GameState {
   pendingRolls: DiceRoll[];
   campaignSeed: CampaignSeed; // NEW: Persistent world state
   worldFlags: Record<string, any>; // DEPRECATED: Migrate to campaignSeed.questFlags
+
+  // NEW: Centralized entity registry
+  entities: Record<string, WorldEntity>;
+
   combat: {
     isActive: boolean;
     round: number;
-    enemies: Enemy[];
+    enemies: Enemy[]; // DEPRECATED: Will migrate to enemyIds
+    enemyIds?: string[]; // NEW: Entity IDs for enemies
   };
   pendingActions: Record<string, string>; // characterId -> action text
+  isLoading?: boolean; // NEW: Flag for multiplayer load indicators
 }
 
 export interface Enemy {
@@ -156,4 +169,12 @@ export interface ActionChoice {
   id: string;
   text: string;
   characterId: string;
+}
+
+export interface ActionIntent {
+  characterId: string;
+  intent: "combat" | "social" | "exploration" | "magic" | "stealth" | "movement";
+  targetEntityId?: string;
+  actionText: string;
+  meta?: Record<string, any>;
 }

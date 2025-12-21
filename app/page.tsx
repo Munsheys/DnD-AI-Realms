@@ -68,7 +68,7 @@ export default function Home() {
                 Start Solo Adventure
               </Button>
             </Link>
-            <Link href="/sign-up">
+            <Link href="/campaign/create">
               <Button
                 size="lg"
                 variant="outline"

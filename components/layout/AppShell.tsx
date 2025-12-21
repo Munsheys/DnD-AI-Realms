@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { UserButton, SignedIn, SignedOut } from "@clerk/nextjs";
 import { usePathname } from "next/navigation";
@@ -11,9 +12,15 @@ import {
   Sword,
   UserPlus,
 } from "lucide-react";
+import { CreateCampaignDialog } from "@/components/dashboard/CreateCampaignDialog";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const [isMounted, setIsMounted] = useState(false);
   const pathname = usePathname();
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   const navItems = [
     { name: "My Campaigns", href: "/dashboard", icon: Sword },
@@ -25,10 +32,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { name: "Join Party", href: "/campaign/join", icon: UserPlus },
   ];
 
-  // Check if we are in Gameplay mode
-  const isGameplay = pathname?.includes("/play");
+  // Check if we are in Full Screen mode (Gameplay or Admin World Gen)
+  const isFullScreen = pathname?.includes("/play") || pathname?.startsWith("/admin/world-gen");
 
-  if (isGameplay) {
+  if (isFullScreen) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-200 font-sans selection:bg-indigo-500/30">
         {children}
@@ -79,11 +86,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           {actionItems.map((item) => {
             const isActive = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-md text-sm font-medium transition-colors ${
+            const content = (
+              <div
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-md text-sm font-medium transition-colors cursor-pointer ${
                   isActive
                     ? "bg-indigo-500/10 text-indigo-400 border border-indigo-500/20"
                     : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/50"
@@ -91,37 +96,59 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <item.icon className="w-4 h-4" />
                 {item.name}
+              </div>
+            );
+
+            if (item.name === "Start New Campaign") {
+              return isMounted ? (
+                <CreateCampaignDialog key={item.name}>
+                  {content}
+                </CreateCampaignDialog>
+              ) : (
+                <div key={item.name}>{content}</div>
+              );
+            }
+
+            return (
+              <Link key={item.href} href={item.href}>
+                {content}
               </Link>
             );
           })}
         </div>
 
         <div className="p-4 border-t border-slate-800">
-          <SignedIn>
-            <div className="flex items-center gap-3 px-2 py-2">
-              <UserButton
-                afterSignOutUrl="/"
-                appearance={{
-                  elements: {
-                    avatarBox:
-                      "w-8 h-8 border-2 border-slate-700 hover:border-indigo-500 transition-colors",
-                  },
-                }}
-              />
-              <div className="text-sm">
-                <div className="text-slate-200 font-medium">Account</div>
-                <div className="text-xs text-slate-500">Manage Settings</div>
-              </div>
-            </div>
-          </SignedIn>
-          <SignedOut>
-            <Link
-              href="/sign-in"
-              className="flex items-center gap-2 w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-sm font-medium transition-colors"
-            >
-              <span>Sign In / Sign Up</span>
-            </Link>
-          </SignedOut>
+          {isMounted && (
+            <>
+              <SignedIn>
+                <div className="flex items-center gap-3 px-2 py-2">
+                  <UserButton
+                    afterSignOutUrl="/"
+                    appearance={{
+                      elements: {
+                        avatarBox:
+                          "w-8 h-8 border-2 border-slate-700 hover:border-indigo-500 transition-colors",
+                      },
+                    }}
+                  />
+                  <div className="text-sm">
+                    <div className="text-slate-200 font-medium">Account</div>
+                    <div className="text-xs text-slate-500">
+                      Manage Settings
+                    </div>
+                  </div>
+                </div>
+              </SignedIn>
+              <SignedOut>
+                <Link
+                  href="/sign-in"
+                  className="flex items-center gap-2 w-full px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-md text-sm font-medium transition-colors"
+                >
+                  <span>Sign In / Sign Up</span>
+                </Link>
+              </SignedOut>
+            </>
+          )}
         </div>
       </aside>
 

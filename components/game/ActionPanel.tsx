@@ -46,7 +46,7 @@ export function ActionPanel({
   };
 
   return (
-    <div className="w-full space-y-4">
+    <div className="w-full space-y-2">
       {/* Generated Choices Grid */}
       <div className="grid grid-cols-1 gap-2">
         {choices.map((choice, index) => (
@@ -55,9 +55,9 @@ export function ActionPanel({
             variant="outline"
             disabled={isDisabled}
             onClick={() => onActionSubmit(choice)}
-            className="h-auto py-4 px-5 justify-start text-left bg-slate-900 border-slate-600 hover:bg-slate-800 hover:border-indigo-400 hover:shadow-md transition-all group relative overflow-hidden"
+            className="h-auto py-2.5 px-4 justify-start text-left bg-slate-900 border-slate-600 hover:bg-slate-800 hover:border-indigo-400 hover:shadow-md transition-all group relative overflow-hidden"
           >
-            <div className="mr-3 p-2 rounded-full bg-slate-800 group-hover:bg-slate-700 transition-colors border border-slate-700">
+            <div className="mr-3 p-1.5 rounded-full bg-slate-800 group-hover:bg-slate-700 transition-colors border border-slate-700">
               {getActionIcon(choice)}
             </div>
             <span className="text-slate-100 group-hover:text-white text-sm font-medium line-clamp-2 leading-snug">
@@ -80,7 +80,7 @@ export function ActionPanel({
               ? "Waiting for narrator..."
               : "Describe your own action..."
           }
-          className="min-h-[60px] pr-12 bg-slate-950 border-slate-800 focus:border-indigo-500 resize-none text-slate-200"
+          className="min-h-[40px] pr-10 py-2 bg-slate-950 border-slate-800 focus:border-indigo-500 resize-none text-slate-200 text-sm"
           onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
@@ -92,9 +92,9 @@ export function ActionPanel({
           type="submit"
           size="icon"
           disabled={!inputValue.trim() || isDisabled}
-          className="absolute right-2 bottom-2 h-8 w-8 bg-indigo-600 hover:bg-indigo-500"
+          className="absolute right-1.5 bottom-1.5 h-7 w-7 bg-indigo-600 hover:bg-indigo-500"
         >
-          <Send className="w-4 h-4" />
+          <Send className="w-3.5 h-3.5" />
         </Button>
       </form>
     </div>

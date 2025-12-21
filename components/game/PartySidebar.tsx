@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
+  Coins,
 } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
@@ -53,7 +54,7 @@ export function PartySidebar({
   return (
     <div
       className={cn(
-        "bg-slate-950 border-r border-slate-800 flex flex-col h-full overflow-y-auto transition-all duration-300",
+        "bg-slate-950 border-r border-slate-800 flex flex-col h-full transition-all duration-300",
         isCollapsed ? "w-16" : "w-64"
       )}
     >
@@ -78,7 +79,7 @@ export function PartySidebar({
       </div>
 
       {/* Character List */}
-      <div className="flex-1 p-2 space-y-2">
+      <div className="flex-1 p-2 space-y-2 overflow-y-auto scrollbar-hide">
         {characters.map((char) => {
           const isMe = char.id === activeCharacterId;
           const isMyTurn = char.id === currentTurnId;
@@ -183,6 +184,12 @@ export function PartySidebar({
                           <span>Init +3</span>
                         </div>
                       </div>
+                      <div className="flex items-center gap-1.5 text-xs text-slate-400 pt-2 border-t border-slate-800/50">
+                        <Coins className="w-3.5 h-3.5 text-yellow-500" />
+                        <span className="text-yellow-500 font-medium">
+                          {char.gold} GP
+                        </span>
+                      </div>
                     </div>
                   </TooltipContent>
                 </Tooltip>
@@ -272,6 +279,13 @@ export function PartySidebar({
                         <Zap className="w-3.5 h-3.5 text-amber-500/70" />
                         <span>Init +3</span>
                       </div>
+                    </div>
+                    {/* Gold Display */}
+                    <div className="flex items-center gap-1.5 text-xs text-slate-400 pt-2 border-t border-slate-800/50 mt-1">
+                      <Coins className="w-3.5 h-3.5 text-yellow-500" />
+                      <span className="text-yellow-500 font-medium tracking-wide">
+                        {char.gold} GP
+                      </span>
                     </div>
 
                     {/* Spell Slots */}

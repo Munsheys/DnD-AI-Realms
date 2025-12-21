@@ -12,17 +12,29 @@ import {
 import { Campaign } from "@/lib/types/game";
 
 export async function createCampaign(
-  data: Omit<Campaign, "id" | "createdAt" | "status">
+  data: Omit<Campaign, "id" | "createdAt" | "status">,
+  customId?: string
 ): Promise<string> {
   const campaignsRef = collection(db, "campaigns");
+
   const newCampaign: Omit<Campaign, "id"> = {
     ...data,
     status: "LOBBY",
     createdAt: Date.now(),
   };
 
-  const docRef = await addDoc(campaignsRef, newCampaign);
-  return docRef.id;
+  if (customId) {
+    const docRef = doc(db, "campaigns", customId);
+    // Use setDoc to force the ID
+    const { setDoc } = await import("firebase/firestore");
+    // Typescript might complain about dynamic import inside/types, better to import at top or assume setDoc is imported.
+    // Actually setDoc is not imported in original snippet, I need to add it to imports.
+    await setDoc(docRef, newCampaign);
+    return customId;
+  } else {
+    const docRef = await addDoc(campaignsRef, newCampaign);
+    return docRef.id;
+  }
 }
 
 export async function getCampaign(id: string): Promise<Campaign | null> {

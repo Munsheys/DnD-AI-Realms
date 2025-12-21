@@ -9,24 +9,27 @@ import {
   GripVertical,
   Sparkles,
   BarChart3,
+  Coins,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Button } from "@/components/ui/button";
+import { WorldEntity, ItemData, SpellData } from "@/lib/types/entity";
 
 interface PlayerHudProps {
   character: Character;
+  inventory: Array<WorldEntity & { data: ItemData }>;
+  spells: Array<WorldEntity & { data: SpellData }>;
   onItemReference?: (name: string) => void;
 }
 
 type TabType = "inventory" | "equipment" | "spells";
 
-export function PlayerHud({ character, onItemReference }: PlayerHudProps) {
+export function PlayerHud({
+  character,
+  inventory,
+  spells,
+  onItemReference,
+}: PlayerHudProps) {
   const [width, setWidth] = useState(400);
   const [isDragging, setIsDragging] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>("inventory");
@@ -81,8 +84,8 @@ export function PlayerHud({ character, onItemReference }: PlayerHudProps) {
   }, [isDragging]);
 
   // Separate items by type
-  const equippedItems = character.inventory.filter((item) => item.equipped);
-  const allItems = character.inventory;
+  const equippedItems = inventory.filter((item) => item.data.equipped);
+  const allItems = inventory;
 
   return (
     <div
@@ -122,10 +125,19 @@ export function PlayerHud({ character, onItemReference }: PlayerHudProps) {
         </div>
         <div className="flex items-center gap-3">
           {/* Quick Stats - Reduced since full stats are visible now */}
-          <div className="flex flex-col items-end gap-0.5 text-xs">
+          <div className="flex flex-col items-end gap-1 text-xs">
             <div className="flex items-center gap-1.5">
               <span className="text-slate-500">Lvl:</span>
               <span className="text-indigo-400 font-bold">3</span>
+            </div>
+          </div>
+          <div className="h-6 w-px bg-slate-800" />
+          <div className="flex flex-col items-end gap-0.5 text-xs">
+            <div className="flex items-center gap-1.5">
+              <Coins className="w-3.5 h-3.5 text-yellow-500" />
+              <span className="text-yellow-500 font-bold">
+                {character.gold} GP
+              </span>
             </div>
           </div>
         </div>
@@ -189,26 +201,26 @@ export function PlayerHud({ character, onItemReference }: PlayerHudProps) {
                         <span className="text-xs text-slate-200 font-medium truncate">
                           {item.name}
                         </span>
-                        {(item.type === "consumable" ||
-                          item.charges !== undefined) && (
+                        {(item.data.itemType === "consumable" ||
+                          item.data.charges !== undefined) && (
                           <span className="text-[10px] text-amber-400 font-mono">
-                            x{item.charges || 1}
+                            x{item.data.charges || 1}
                           </span>
                         )}
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-[10px] text-slate-600 uppercase tracking-tight">
-                          {item.type}
+                          {item.data.itemType}
                         </span>
-                        {item.properties?.damage && (
+                        {item.data.properties?.damage && (
                           <span className="text-xs font-bold text-rose-400">
-                            {item.properties.damage}
+                            {item.data.properties.damage}
                           </span>
                         )}
                       </div>
                     </div>
 
-                    {item.equipped && (
+                    {item.data.equipped && (
                       <span className="text-[10px] text-emerald-400 bg-emerald-950/30 border border-emerald-900/30 px-1.5 py-0.5 rounded ml-2">
                         Equipped
                       </span>
@@ -363,14 +375,14 @@ export function PlayerHud({ character, onItemReference }: PlayerHudProps) {
                             {equipped.name}
                           </span>
                           <div className="flex items-center gap-2">
-                            {equipped.properties?.armorClass && (
+                            {equipped.data.properties?.armorClass && (
                               <span className="text-[10px] text-blue-400">
-                                +{equipped.properties.armorClass} AC
+                                +{equipped.data.properties.armorClass} AC
                               </span>
                             )}
-                            {equipped.properties?.damage && (
+                            {equipped.data.properties?.damage && (
                               <span className="text-[10px] text-rose-400 font-bold">
-                                {equipped.properties.damage}
+                                {equipped.data.properties.damage}
                               </span>
                             )}
                           </div>
@@ -383,11 +395,40 @@ export function PlayerHud({ character, onItemReference }: PlayerHudProps) {
             )}
 
             {activeTab === "spells" && (
-              <div className="flex flex-col items-center justify-center h-full text-center py-6">
-                <Sparkles className="w-8 h-8 text-slate-700 mb-2" />
-                <p className="text-slate-400 text-xs font-medium">
-                  No spells learned
-                </p>
+              <div className="flex flex-col gap-2">
+                {spells.map((spell) => (
+                  <div
+                    key={spell.id}
+                    className="group flex flex-col p-2 bg-slate-900/50 border border-slate-800 rounded hover:border-indigo-500/50 hover:bg-slate-900 transition-all cursor-pointer select-none"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-indigo-300 font-medium">
+                        {spell.name}
+                      </span>
+                      <span className="text-[10px] text-slate-500 uppercase">
+                        Lvl {spell.data.level}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between mt-1">
+                      <span className="text-[10px] text-slate-600">
+                        {spell.data.school}
+                      </span>
+                      {spell.data.damage && (
+                        <span className="text-[10px] text-rose-400">
+                          {spell.data.damage}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {spells.length === 0 && (
+                  <div className="flex flex-col items-center justify-center h-full text-center py-6">
+                    <Sparkles className="w-8 h-8 text-slate-700 mb-2" />
+                    <p className="text-slate-400 text-xs font-medium">
+                      No spells learned
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </div>
