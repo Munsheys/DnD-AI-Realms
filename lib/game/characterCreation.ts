@@ -56,9 +56,10 @@ export function createCharacter(
     lastModified: timestamp,
     data: {
       itemType: "weapon",
+      rarity: "common",
       equipped: true,
       ownerId: playerId,
-      properties: { damage: "1d4" },
+      properties: { damage: "1d4", damageType: "piercing" },
     },
   };
   inventoryEntities.push(dagger);
@@ -79,6 +80,7 @@ export function createCharacter(
     lastModified: timestamp,
     data: {
       itemType: "tool",
+      rarity: "common",
       equipped: false,
       ownerId: playerId,
       charges: 5,
@@ -103,6 +105,7 @@ export function createCharacter(
     lastModified: timestamp,
     data: {
       itemType: "consumable",
+      rarity: "common",
       equipped: false,
       ownerId: playerId,
       charges: 1,
@@ -124,7 +127,7 @@ export function createCharacter(
     type: "spell",
     name: "Fire Bolt",
     description:
-      "You hurl a mote of fire at a creature or object within range.",
+      "You hurl a mote of fire at a creature or object.",
     createdAt: timestamp,
     createdBy: "system",
     status: "active",
@@ -133,12 +136,10 @@ export function createCharacter(
     data: {
       level: 0,
       school: "evocation",
-      range: "120 feet",
-      duration: "Instantaneous",
-      castingTime: "1 action",
+      duration: "instant",
+      castingTime: "action",
       components: { verbal: true, somatic: true },
       damage: "1d10",
-      ownerId: playerId,
     },
   };
   spellEntities.push(firebolt);
@@ -160,12 +161,10 @@ export function createCharacter(
     data: {
       level: 1,
       school: "evocation",
-      range: "Touch",
-      duration: "Instantaneous",
-      castingTime: "1 action",
+      duration: "instant",
+      castingTime: "action",
       components: { verbal: true, somatic: true },
-      damage: "1d8 + Mod", // Healing technically
-      ownerId: playerId,
+      damage: "1d8",
     },
   };
   spellEntities.push(cureWounds);
@@ -183,18 +182,31 @@ export function createCharacter(
     lastModified: timestamp,
     data: {
       userId: userId,
-      race: options.race,
-      class: options.class,
+      race: options.race as any,
+      class: options.class as any,
       level: 1,
       xp: 0,
       stats: options.stats,
-      spellSlots: { current: 2, max: 2 }, // Give some slots for testing
+      baseStats: options.stats,
+      spellSlots: { 
+        1: { current: 2, max: 2 } 
+      },
       hp: 10 + Math.floor((options.stats.con - 10) / 2),
       maxHp: 10 + Math.floor((options.stats.con - 10) / 2),
       gold: 15,
-      inventoryIds: inventoryEntities.map((e) => e.id),
+      inventory: inventoryEntities.map((e) => e.id),
       equippedIds: [daggerId],
-      knownSpellIds: spellEntities.map((e) => e.id), // Add spell IDs
+      knownSpellIds: spellEntities.map((e) => e.id),
+      backstory: `Generated backstory for ${options.name}`,
+      background: {
+        type: "soldier",
+        name: "Veteran Soldier",
+        narrative: "A seasoned warrior who has seen many battles."
+      },
+      affinity: {},
+      skills: [],
+      weaponProficiencies: ["simple"],
+      armorProficiencies: ["light"]
     },
   };
 

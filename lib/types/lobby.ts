@@ -1,4 +1,5 @@
 import { CharacterOptions } from "@/lib/game/characterCreation";
+import { GraphOptions } from "@/lib/game/graphGenerator";
 
 export type PersistenceMode = "CAMPAIGN_BOUND" | "ALLOW_IMPORTS";
 export type AIStrictness = "FLEXIBLE" | "STRICT_RAW";
@@ -36,6 +37,9 @@ export interface CampaignConfig {
   // World Seed configuration
   theme: CampaignTheme;
   startingLocation?: string;
+
+  // World Generation Parameters
+  worldGenOptions?: Partial<GraphOptions>;
 }
 
 /**

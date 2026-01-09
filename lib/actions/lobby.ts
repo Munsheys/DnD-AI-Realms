@@ -29,6 +29,7 @@ export async function createLobbyAction(
     maxPlayers: 4,
     aiStrictness: "FLEXIBLE",
     combatDifficulty: "BALANCED",
+    campaignType: "STORY",
     theme: "High Fantasy",
   };
 
@@ -110,6 +111,7 @@ export async function startGameAction(lobbyId: string) {
       difficulty:
         difficultyMap[lobbyState.config.combatDifficulty] || "Balanced",
       hostId: lobbyState.config.hostId,
+      campaignType: lobbyState.config.campaignType || "STORY",
     },
     lobbyId
   );

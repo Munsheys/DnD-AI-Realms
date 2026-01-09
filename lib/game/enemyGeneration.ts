@@ -68,6 +68,9 @@ export function createDefaultEnemy(
     status: "active",
     persistence: "scene-local",
     data: {
+      race: "half-orc", // Default race for mock enemy
+      class: "fighter",
+      level: Math.max(1, difficultyRating),
       hp: hpBase,
       maxHp: hpBase,
       ac: 10 + Math.floor(difficultyRating / 2),
@@ -79,6 +82,30 @@ export function createDefaultEnemy(
         wis: 8,
         cha: 8
       },
+      baseStats: {
+        str: 10 + difficultyRating,
+        dex: 10,
+        con: 10 + difficultyRating,
+        int: 8,
+        wis: 8,
+        cha: 8
+      },
+      backstory: `A dangerous ${name} encountered in the dungeon.`,
+      background: {
+        type: "outlander",
+        name: "Wild Predator",
+        narrative: "Raised in the harsh wilderness, this creature knows only the hunt."
+      },
+      affinity: {},
+      xp: difficultyRating * 100,
+      gold: difficultyRating * 10,
+      skills: [],
+      spellSlots: {},
+      inventory: [],
+      equippedIds: [],
+      knownSpellIds: [],
+      weaponProficiencies: ["simple"],
+      armorProficiencies: ["light"],
       threatLevel: difficultyRating > 5 ? "elite" : "standard"
     }
   };

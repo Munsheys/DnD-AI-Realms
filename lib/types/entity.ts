@@ -9,11 +9,99 @@ export type EntityType =
   | "effect"
   | "quest"
   | "spell"
-  | "player"; // NEW: Player is now an entity
+  | "player"
+  | "area"
+  | "sceneTemplate";
 
-export type EntityStatus = "active" | "destroyed" | "hidden" | "completed";
+export type EntityStatus = "active" | "destroyed" | "hidden" | "completed" | "consumed";
 
-// Base entity interface - all world entities extend this
+// ============================================================================
+// ENUMS & CONSTANTS
+// ============================================================================
+
+export type ItemRarity = "common" | "uncommon" | "rare" | "very rare" | "legendary" | "story";
+
+export type EquipmentSlot = 
+  | "amulet" 
+  | "helmet" 
+  | "armor" 
+  | "gloves" 
+  | "boots" 
+  | "ring" 
+  | "cape" 
+  | "mainHand" 
+  | "offHand";
+
+export type WeaponType = "simple" | "martial";
+export type WeaponRange = "melee" | "ranged";
+
+export type Race = 
+  | "human" 
+  | "elf" 
+  | "drow" 
+  | "half-elf" 
+  | "half-orc" 
+  | "halfling" 
+  | "dwarf" 
+  | "gnome" 
+  | "tiefling" 
+  | "githyanki" 
+  | "dragonborn";
+
+export type Class = 
+  | "barbarian" 
+  | "bard" 
+  | "cleric" 
+  | "druid" 
+  | "fighter" 
+  | "monk" 
+  | "paladin" 
+  | "ranger" 
+  | "rogue" 
+  | "sorcerer" 
+  | "warlock" 
+  | "wizard";
+
+export type BackgroundType = 
+  | "acolyte" 
+  | "charlatan" 
+  | "criminal" 
+  | "entertainer" 
+  | "folk hero" 
+  | "guild artisan" 
+  | "haunted one" 
+  | "noble" 
+  | "outlander" 
+  | "sage" 
+  | "soldier" 
+  | "urchin";
+
+export type Skill = 
+  | "athletics" 
+  | "acrobatics" 
+  | "sleight of hand" 
+  | "stealth" 
+  | "arcana" 
+  | "history" 
+  | "investigation" 
+  | "nature" 
+  | "religion" 
+  | "animal handling" 
+  | "insight" 
+  | "medicine" 
+  | "perception" 
+  | "survival" 
+  | "deception" 
+  | "intimidation" 
+  | "performance" 
+  | "persuasion";
+
+export type Ability = "str" | "dex" | "con" | "int" | "wis" | "cha";
+
+// ============================================================================
+// BASE ENTITY
+// ============================================================================
+
 export interface WorldEntity {
   id: string;
   type: EntityType;
@@ -36,159 +124,200 @@ export interface WorldEntity {
     | EffectData
     | QuestData
     | SpellData
-    | PlayerData; // NEW: Added PlayerData
-}
-
-// ... (Existing interfaces: ItemData, NPCData, etc. - skipping for brevity)
-
-// NEW: Player Data
-export interface PlayerData {
-  userId: string;
-  race: string;
-  class: string;
-  level: number;
-  xp: number;
-  stats: {
-    str: number;
-    dex: number;
-    con: number;
-    int: number;
-    wis: number;
-    cha: number;
-  };
-  spellSlots: {
-    current: number;
-    max: number;
-  };
-  hp: number;
-  maxHp: number;
-  gold: number;
-  // Entity Links
-  inventoryIds: string[];
-  equippedIds: string[];
-  knownSpellIds: string[];
-}
-
-// ... (Existing EntityCreationSignal and EntityModificationSignal)
-
-export interface EntityCreationSignal {
-  type: EntityType;
-  name: string;
-  description: string;
-  data:
-    | ItemData
-    | NPCData
-    | EnemyData
-    | LocationData
-    | EffectData
-    | QuestData
-    | SpellData
-    | PlayerData;
-}
-
-// ... (Existing helper type guards)
-
-export function isPlayerEntity(
-  entity: WorldEntity
-): entity is WorldEntity & { data: PlayerData } {
-  return entity.type === "player";
+    | PlayerData
+    | AreaData
+    | SceneTemplateData;
 }
 
 // ============================================================================
 // TYPE-SPECIFIC DATA INTERFACES
 // ============================================================================
 
-// Item Data - Extends existing Item properties
+// Item Data
 export interface ItemData {
-  itemType: "weapon" | "armor" | "consumable" | "tool" | "quest";
+  itemType: "weapon" | "armor" | "consumable" | "tool" | "quest" | "accessory";
+  rarity: ItemRarity;
   equipped: boolean;
-  ownerId?: string; // characterId who owns this item
+  slot?: EquipmentSlot; // Where it fits
+  ownerId?: string; 
   charges?: number;
   maxCharges?: number;
+  
+  // Magic & Consumables
+  spellId?: string; // Reference to a spell entity
+  isScroll?: boolean; // If true, consuming the spell consumes the item
+  castLevel?: number; // Level the spell is cast at (for scrolls/items)
+  
+  // Weapon Specifics
+  weaponType?: WeaponType; // Simple vs Martial
+  weaponRange?: WeaponRange; // Melee vs Ranged
   properties?: {
-    damage?: string; // e.g., "1d6", "2d4+2"
+    damage?: string; // e.g., "1d6"
+    damageType?: string; // slashing, piercing, etc.
     armorClass?: number;
-    effect?: string; // e.g., "Heals 2d4+2 HP"
+    effect?: string;
+    twoHanded?: boolean;
+    versatile?: boolean;
+    finesse?: boolean;
+    light?: boolean;
+    heavy?: boolean;
+    enchantmentLevel?: number; // +1, +2, +3
   };
+
+  // Requirements
+  proficiencyRequired?: string[]; // e.g., ["martial", "longsword"]
 }
 
-// NPC Data - Non-player characters
-export interface NPCData {
-  relationship: "ally" | "enemy" | "neutral";
-  lastInteraction?: string; // Summary of last interaction
-  locationId?: string; // entityId of location where NPC is
-  isAlive: boolean;
-  stats?: {
-    str: number;
-    dex: number;
-    con: number;
-    int: number;
-    wis: number;
-    cha: number;
-  };
-  occupation?: string; // e.g., "Blacksmith", "Merchant", "Guard"
-}
+// ============================================================================
+// CHARACTER DATA (Unified)
+// ============================================================================
 
-// Enemy Data - Combat entities
-export interface EnemyData {
+export interface BaseCharacterData {
+  // Core Identity
+  race: Race;
+  class: Class;
+  level: number;
+  controllerId?: string; // NEW: Supports Charm/Mind Control (defaults to userId or "system")
+  
+  // Narrative
+  backstory: string; // generated backstory replacing simple descriptions
+  background: {
+    type: BackgroundType;
+    name: string; // e.g. "The Exiled Noble"
+    narrative: string; // The generated fluff for the background
+  };
+  
+  // Relationships
+  affinity: Record<string, number>; // EntityID -> Value (-100 to 100)
+
+  // Stats & Status
+  stats: CharacterStats;
+  baseStats: CharacterStats; // Raw stats before modifiers
   hp: number;
   maxHp: number;
-  ac: number;
-  stats: {
-    str: number;
-    dex: number;
-    con: number;
-    int: number;
-    wis: number;
-    cha: number;
-  };
-  combatId?: string; // Links to specific combat encounter
-  threatLevel?: "minion" | "standard" | "elite" | "boss";
+  xp: number;
+  gold: number;
+  
+  // Proficiencies & Capabilities
+  skills: Skill[];
+  expertise?: Skill[];
+  savingThrows?: Ability[];
+  weaponProficiencies?: string[];
+  armorProficiencies?: string[];
+
+  spellSlots: Record<number, { current: number; max: number }>; // Keys 1-9, level 0 (cantrips) are at-will
+
+  // Inventory & Equipment
+  inventory: string[]; // ID references to Items
+  equippedIds: string[]; // Specific to equipment slots
+  knownSpellIds: string[];
 }
 
-// Location Data - Places in the world
+// Stats Block
+export interface CharacterStats {
+  str: number;
+  dex: number;
+  con: number;
+  int: number;
+  wis: number;
+  cha: number;
+}
+
+// Player Data
+export interface PlayerData extends BaseCharacterData {
+  userId: string;
+}
+
+// NPC Data
+export interface NPCData extends BaseCharacterData {
+  relationship: "ally" | "enemy" | "neutral";
+  isAlive: boolean;
+  
+  // World State
+  lastInteraction?: string;
+  locationId?: string;
+  
+  occupation?: string;
+}
+
+// Enemy Data
+export interface EnemyData extends BaseCharacterData {
+  ac: number; // Enemies often have natural armor or fixed AC
+  threatLevel?: "minion" | "standard" | "elite" | "boss";
+  combatId?: string;
+  abilities?: string[]; // Special moves / Actions
+}
+
+// Location Data (Unchanged mostly)
 export interface LocationData {
-  parentLocationId?: string; // entityId of parent location (e.g., room -> dungeon)
+  parentLocationId?: string;
   isDiscovered: boolean;
-  features: string[]; // e.g., ["dark", "trapped", "magical", "abandoned"]
-  connectedLocationIds: string[]; // entityIds of connected locations (scene graph)
-  dangerLevel: number; // 0.0 - 1.0: combat probability (0.0 = safe, 1.0 = guaranteed combat)
-  difficultyRating: number; // Independent scalar for encounter strength (higher = stronger/more enemies)
+  features: string[];
+  connectedLocationIds: string[];
+  dangerLevel: number;
+  difficultyRating: number;
   sceneType: "MAIN_PATH" | "BRANCH";
-  pathDepth: number; // Global depth from start
-  branchId?: string; // Unique ID for the specific branch path
-  branchTier: number; // Nesting level (0 = Spine, 1 = Branch, 2 = Branch from Branch)
-  branchDepth: number; // Depth relative to the branch origin
-  continuationAttempts: number; // Momentum tracking for forward growth
-  branchForkAttempts: number; // Momentum tracking for side growth
-  x: number; // Spatial X coordinate
-  y: number; // Spatial Y coordinate
+  pathDepth: number;
+  branchId?: string;
+  branchTier: number;
+  branchDepth: number;
+  continuationAttempts: number;
+  branchForkAttempts: number;
+  x: number;
+  y: number;
   turnCounter: number;
   maxDifficultyReached: number;
   startingDangerLevel: number;
-  childEntityIds?: string[]; // Entities that exist within this scene (NPCs, items, etc.)
+  childEntityIds?: string[];
+
+  // NEW: Hierarchy & Goals
+  areaId: string;
+  goal: {
+    description: string;
+    status: "PROPOSED" | "PENDING" | "COMPLETED"; // Added PROPOSED
+    requiredByEngine: boolean; // If true, goal MUST be met to exit
+  };
 }
 
-// Effect Data - Temporary status effects
+// NEW: Area Data
+export interface AreaData {
+  name: string;
+  theme: string; // e.g. "Dungeon", "Jungle", "City"
+  description: string;
+  sceneIds: string[];
+  connectedAreaIds: string[];
+  isUnlocked: boolean;
+  themeTags: string[]; // e.g. ["dark", "ancient", "overgrown"]
+}
+
+// NEW: Scene Template Data (Logical place definition)
+export interface SceneTemplateData {
+  areaId: string;
+  baseDescription: string;
+  possibleFeatures: string[];
+  difficultyRange: { min: number; max: number };
+}
+
+// Effect Data
 export interface EffectData {
-  targetId: string; // characterId or enemyId affected
-  duration: number; // rounds or turns remaining
+  targetId: string;
+  duration: number;
   effectType: "buff" | "debuff" | "condition";
-  mechanicalEffect?: string; // e.g., "+2 to AC", "disadvantage on attacks"
+  mechanicalEffect?: string;
 }
 
-// Quest Data - Story objectives
+// Quest Data
 export interface QuestData {
   objectives: string[];
   completedObjectives: string[];
   rewards?: string[];
-  questGiver?: string; // NPC entityId
+  questGiver?: string;
   difficulty?: "easy" | "medium" | "hard" | "deadly";
 }
 
-// Spell Data - Magic spells
+// Spell Data
 export interface SpellData {
-  level: number; // 0 (cantrip) to 9
+  level: number;
   school:
     | "abjuration"
     | "conjuration"
@@ -198,24 +327,25 @@ export interface SpellData {
     | "illusion"
     | "necromancy"
     | "transmutation";
-  castingTime: string; // e.g., "1 action", "1 bonus action", "1 minute"
-  range: string; // e.g., "60 feet", "Self", "Touch"
+  castingTime: "action" | "bonus action" | "reaction";
+  range?: string;
   components: {
     verbal: boolean;
     somatic: boolean;
-    material?: string; // Material component description if needed
+    material?: string;
   };
-  duration: string; // e.g., "Instantaneous", "1 minute", "Concentration, up to 10 minutes"
-  damage?: string; // e.g., "3d6", "8d6"
+  duration: "instant" | number; // turns, 0/instant for one-time effects
+  damage?: string; // formatted as xDy
   savingThrow?: {
-    ability: "str" | "dex" | "con" | "int" | "wis" | "cha";
-    effect: string; // e.g., "half damage", "negates"
+    ability: Ability;
+    effect: string;
   };
   ritual?: boolean;
+  classes?: Class[]; // Who can learn this
 }
 
 // ============================================================================
-// ENTITY CREATION SIGNALS (for AI communication)
+// SIGNALS & GUARDS
 // ============================================================================
 
 export interface EntityCreationSignal {
@@ -239,53 +369,17 @@ export interface EntityModificationSignal {
 }
 
 export interface EntitySignals {
+  schemaVersion: number;
   createEntities?: EntityCreationSignal[];
   modifyEntities?: EntityModificationSignal[];
-  destroyEntities?: string[]; // entityIds to mark as destroyed
+  destroyEntities?: string[];
 }
 
-// ============================================================================
-// HELPER TYPE GUARDS
-// ============================================================================
-
-export function isItemEntity(
-  entity: WorldEntity
-): entity is WorldEntity & { data: ItemData } {
-  return entity.type === "item";
-}
-
-export function isNPCEntity(
-  entity: WorldEntity
-): entity is WorldEntity & { data: NPCData } {
-  return entity.type === "npc";
-}
-
-export function isEnemyEntity(
-  entity: WorldEntity
-): entity is WorldEntity & { data: EnemyData } {
-  return entity.type === "enemy";
-}
-
-export function isLocationEntity(
-  entity: WorldEntity
-): entity is WorldEntity & { data: LocationData } {
-  return entity.type === "location";
-}
-
-export function isEffectEntity(
-  entity: WorldEntity
-): entity is WorldEntity & { data: EffectData } {
-  return entity.type === "effect";
-}
-
-export function isQuestEntity(
-  entity: WorldEntity
-): entity is WorldEntity & { data: QuestData } {
-  return entity.type === "quest";
-}
-
-export function isSpellEntity(
-  entity: WorldEntity
-): entity is WorldEntity & { data: SpellData } {
-  return entity.type === "spell";
-}
+export function isItemEntity(e: WorldEntity): e is WorldEntity & { data: ItemData } { return e.type === "item"; }
+export function isPlayerEntity(e: WorldEntity): e is WorldEntity & { data: PlayerData } { return e.type === "player"; }
+export function isNPCEntity(e: WorldEntity): e is WorldEntity & { data: NPCData } { return e.type === "npc"; }
+export function isEnemyEntity(e: WorldEntity): e is WorldEntity & { data: EnemyData } { return e.type === "enemy"; }
+export function isLocationEntity(e: WorldEntity): e is WorldEntity & { data: LocationData } { return e.type === "location"; }
+export function isEffectEntity(e: WorldEntity): e is WorldEntity & { data: EffectData } { return e.type === "effect"; }
+export function isQuestEntity(e: WorldEntity): e is WorldEntity & { data: QuestData } { return e.type === "quest"; }
+export function isSpellEntity(e: WorldEntity): e is WorldEntity & { data: SpellData } { return e.type === "spell"; }

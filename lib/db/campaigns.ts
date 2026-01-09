@@ -60,3 +60,11 @@ export async function getUserCampaigns(userId: string): Promise<Campaign[]> {
 
   return campaigns;
 }
+
+export async function updateCampaignStatus(
+  id: string,
+  status: Campaign["status"]
+): Promise<void> {
+  const docRef = doc(db, "campaigns", id);
+  await updateDoc(docRef, { status });
+}

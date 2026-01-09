@@ -288,21 +288,21 @@ export function PartySidebar({
                       </span>
                     </div>
 
-                    {/* Spell Slots */}
-                    {char.spellSlots && (
+                    {/* Spell Slots (Level 1 focus for UI) */}
+                    {char.spellSlots && char.spellSlots[1] && (
                       <div className="mt-2 pt-1 border-t border-slate-800/50 flex items-center justify-between text-xs text-slate-400">
                         <div className="flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                          <span>Spell Slots</span>
+                          <span>Slots Lvl 1</span>
                         </div>
                         <div className="flex gap-1">
-                          {Array.from({ length: char.spellSlots.max }).map(
+                          {Array.from({ length: char.spellSlots[1].max }).map(
                             (_, i) => (
                               <div
                                 key={i}
                                 className={cn(
                                   "w-2 h-2 rounded-full border border-indigo-500/50",
-                                  i < char.spellSlots!.current
+                                  i < char.spellSlots![1].current
                                     ? "bg-indigo-500 shadow-[0_0_5px_rgba(99,102,241,0.5)]"
                                     : "bg-transparent"
                                 )}

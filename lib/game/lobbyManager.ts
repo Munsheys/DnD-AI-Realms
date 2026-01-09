@@ -185,9 +185,10 @@ export class LobbyManager {
     // 2. Generate Scene Graph
     const worldScenes = generateSceneGraph({
       theme: this.lobby.config.theme,
-      difficulty: "Balanced", // Default for now
-      mainPathLength: 10,
-      maxBranchDepth: 2,
+      difficulty: this.lobby.config.combatDifficulty === "STORY" ? "Story" : this.lobby.config.combatDifficulty === "DEADLY" ? "Hardcore" : "Balanced",
+      campaignLength: "Medium", // Default length
+      maxBranchDepth: 3,
+      ...this.lobby.config.worldGenOptions,
     });
 
     // Merge into initialEntities
@@ -215,18 +216,27 @@ export class LobbyManager {
       state.scene.description =
         (worldScenes[startingSceneId].data as any).description ||
         state.scene.description;
+      
+      // Initialize player positions
+      state.playerPositions = {};
+      this.lobby.players.forEach(p => {
+        state.playerPositions[p.userId] = startingSceneId;
+      });
     }
+
     state.campaignSeed = {
       theme: this.lobby.config.theme,
       worldTension: this.lobby.config.combatDifficulty === "DEADLY" ? 20 : 5,
       majorNPCs: [],
       questFlags: {},
       worldEvents: ["The party gathers in the lobby..."],
+      pvpEnabled: false,
     };
 
-    // Set initial turn order
+    // Set initial turn order and combats
     state.turnOrder = turnOrder;
     state.activeCharacterId = turnOrder[0];
+    state.activeCombats = {};
 
     // Force update the state with our seed data
     machine.overrideState(state);

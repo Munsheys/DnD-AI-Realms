@@ -3,13 +3,35 @@ import { WorldEntity } from "@/lib/types/entity";
 export type Phase =
   | "INIT"
   | "NARRATION"
+  | "INTENT_EVALUATION" // NEW: Formal intent classification before resolution
   | "PLAYER_INPUT"
   | "RESOLUTION"
   | "STATE_UPDATE"
   | "CHECK_END"
-  | "END_SESSION";
+  | "END_SESSION"
+  | "PAUSED";
 
 export type PhaseType = "SIMULTANEOUS" | "PRIORITY";
+
+export interface Memory {
+  id: string;
+  name: string;
+  description: string;
+  scope: "player" | "scene" | "global";
+  targetId: string; // playerId | locationId | "global"
+  source: "engine" | "player" | "ai";
+  canon: "hard" | "soft";
+  confidence: "high" | "medium" | "low";
+  active: boolean;
+  weight: number; // NEW: For rumor decay and persistence
+  timestamp: number;
+}
+
+export interface NarrativeAnchor {
+  id: string;
+  name: string;
+  description: string;
+}
 
 export interface Campaign {
   id: string;
@@ -59,10 +81,7 @@ export interface Character {
   hp: number;
   maxHp: number;
   conditions: string[]; // e.g., "poisoned", "blessed"
-  spellSlots?: {
-    current: number;
-    max: number;
-  };
+  spellSlots?: Record<number, { current: number; max: number }>;
   gold: number;
 }
 
@@ -86,6 +105,7 @@ export interface CampaignSeed {
   }>;
   questFlags: Record<string, boolean>; // "rescued_merchant", "defeated_dragon"
   worldEvents: string[]; // ["Village burned", "King assassinated"]
+  pvpEnabled: boolean; // NEW: Global PvP toggle
 }
 
 export interface GameState {
@@ -98,8 +118,9 @@ export interface GameState {
   scene: {
     description: string;
     imageUrl?: string;
-    location: string;
+    location: string; // DEPRECATED: Use playerPositions for authoritative location
   };
+  playerPositions: Record<string, string>; // userId -> locationId (Entity ID)
   pendingRolls: DiceRoll[];
   campaignSeed: CampaignSeed; // NEW: Persistent world state
   worldFlags: Record<string, any>; // DEPRECATED: Migrate to campaignSeed.questFlags
@@ -107,14 +128,26 @@ export interface GameState {
   // NEW: Centralized entity registry
   entities: Record<string, WorldEntity>;
 
-  combat: {
-    isActive: boolean;
-    round: number;
-    enemies: Enemy[]; // DEPRECATED: Will migrate to enemyIds
-    enemyIds?: string[]; // NEW: Entity IDs for enemies
-  };
+  // NEW: Multi-scene combat support
+  activeCombats: Record<string, CombatState>; // sceneId -> CombatState
+
   pendingActions: Record<string, string>; // characterId -> action text
+  memories: Memory[]; // NEW: Persistent memory system
+  narrativeAnchors: NarrativeAnchor[]; // NEW: Long-term narrative anchors
+  turnCount: number; // NEW: Global turn counter
   isLoading?: boolean; // NEW: Flag for multiplayer load indicators
+  sceneLocks: Record<string, { // sceneId -> Lock object
+    isLocked: boolean;
+    queue: Array<{ userId: string; action: string; timestamp: number }>;
+  }>;
+}
+
+export interface CombatState {
+  isActive: boolean;
+  round: number;
+  enemyIds: string[];
+  turnOrder: string[]; // local turn order for this scene
+  activeCharacterId?: string; // whose turn it is in THIS scene
 }
 
 export interface Enemy {
@@ -173,8 +206,12 @@ export interface ActionChoice {
 
 export interface ActionIntent {
   characterId: string;
-  intent: "combat" | "social" | "exploration" | "magic" | "stealth" | "movement";
-  targetEntityId?: string;
+  intent: "combat" | "social" | "exploration" | "magic" | "stealth" | "movement" | "PROPOSE_ENTITY" | "PROPOSE_SPELL";
+  evaluation?: "AUTO_ALLOW" | "REQUIRES_ROLL" | "DENY" | "PROPOSE_ENTITY" | "PROPOSE_SPELL";
+  reason?: string;
   actionText: string;
+  targetEntityId?: string;
+  suggestedEntity?: any; // For PROPOSE_ENTITY
+  suggestedSpell?: any;  // For PROPOSE_SPELL
   meta?: Record<string, any>;
 }

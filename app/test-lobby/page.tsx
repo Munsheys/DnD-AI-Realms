@@ -43,6 +43,7 @@ export default function LobbySystemTest() {
       maxPlayers: 4,
       aiStrictness: "FLEXIBLE",
       combatDifficulty: "BALANCED",
+      campaignType: "STORY",
       theme: "High Fantasy",
     };
 

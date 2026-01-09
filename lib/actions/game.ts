@@ -15,21 +15,27 @@ export async function getGameStateAction(
   return await GameDB.getGame(campaignId);
 }
 
+import { auth } from "@clerk/nextjs/server";
+
 export async function travelToSceneAction(
   campaignId: string,
   targetSceneId: string
 ) {
-  // 1. Fetch current state
+  // 1. Authenticate user
+  const { userId } = await auth();
+  if (!userId) throw new Error("Unauthorized");
+
+  // 2. Fetch current state
   const state = await GameDB.getGame(campaignId);
   if (!state) throw new Error("Game not found");
 
-  // 2. Execute transition via engine
-  const result = transitionToScene(state, targetSceneId);
+  // 3. Execute transition via engine
+  const result = transitionToScene(state, userId, targetSceneId);
 
-  // 3. Persist new state
+  // 4. Persist new state
   await GameDB.updateGame(campaignId, result.newState);
 
-  // 4. Invalidate cache for UI update
+  // 5. Invalidate cache for UI update
   revalidatePath(`/campaign/${campaignId}/play`);
   
   return result;

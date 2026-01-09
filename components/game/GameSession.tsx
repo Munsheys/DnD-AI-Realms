@@ -19,6 +19,9 @@ export function GameSession({ campaignId }: { campaignId?: string }) {
   const { gameState, loading: stateLoading } = useGameState(campaignId);
   const isHost = gameState && user && gameState.campaignSeed && (gameState as any).hostId === user.id;
   
+  // Identify current user's character entity ID
+  const charId = gameState ? Object.values(gameState.entities).find(e => e.type === 'player' && (e.data as any).userId === user?.id)?.id : undefined;
+
   const {
     messages,
     input,
@@ -29,7 +32,7 @@ export function GameSession({ campaignId }: { campaignId?: string }) {
     isLoading: aiLoading,
   } = useChat({
     api: "/api/chat",
-    body: { campaignId },
+    body: { campaignId, characterId: charId },
   } as any) as any;
 
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -102,10 +105,19 @@ export function GameSession({ campaignId }: { campaignId?: string }) {
             </h1>
             <div className="h-4 w-px bg-slate-800" />
             <div className="flex items-center gap-2 bg-slate-950/50 px-3 py-1 rounded-full border border-slate-800">
-              <div className={cn("w-2 h-2 rounded-full", gameState?.combat.isActive ? "bg-rose-500 animate-pulse" : "bg-emerald-500")} />
-              <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                {gameState?.combat.isActive ? "Combat Phase" : "Exploration"}
-              </span>
+              {(() => {
+                const currentSceneId = (user && gameState?.playerPositions) ? gameState.playerPositions[user.id] : gameState?.scene.location;
+                const isCombatActive = currentSceneId ? gameState?.activeCombats[currentSceneId]?.isActive : false;
+                
+                return (
+                  <>
+                    <div className={cn("w-2 h-2 rounded-full", isCombatActive ? "bg-rose-500 animate-pulse" : "bg-emerald-500")} />
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                      {isCombatActive ? "Combat Phase" : "Exploration"}
+                    </span>
+                  </>
+                );
+              })()}
             </div>
           </div>
 

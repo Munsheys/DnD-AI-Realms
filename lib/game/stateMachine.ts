@@ -14,11 +14,13 @@ export class StateMachine {
     const validTransitions: Record<Phase, Phase[]> = {
       INIT: ["NARRATION"],
       NARRATION: ["PLAYER_INPUT"],
-      PLAYER_INPUT: ["RESOLUTION"],
+      INTENT_EVALUATION: ["RESOLUTION", "PAUSED"], // NEW: Intent can resolve or pause
+      PLAYER_INPUT: ["INTENT_EVALUATION", "RESOLUTION"], // NEW: Successive flow
       RESOLUTION: ["STATE_UPDATE"],
       STATE_UPDATE: ["CHECK_END"],
       CHECK_END: ["NARRATION", "END_SESSION"],
       END_SESSION: [],
+      PAUSED: ["PLAYER_INPUT", "NARRATION", "INTENT_EVALUATION"],
     };
 
     return validTransitions[from]?.includes(to) ?? false;
@@ -135,16 +137,17 @@ export function createStateMachine(
       majorNPCs: [],
       questFlags: {},
       worldEvents: [],
+      pvpEnabled: false,
     },
     worldFlags: {}, // Keep for backward compat
     entities: initialEntities, // NEW: Use provided entities
-    combat: {
-      isActive: false,
-      round: 0,
-      enemies: [],
-      enemyIds: [], // NEW: Initialize empty enemy IDs
-    },
+    activeCombats: {},
     pendingActions: {},
+    playerPositions: {},
+    memories: [],
+    narrativeAnchors: [],
+    turnCount: 0,
+    sceneLocks: {},
   };
 
   return new StateMachine(initialState);

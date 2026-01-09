@@ -8,6 +8,9 @@ import {
   CombatDifficulty,
   CampaignTheme,
 } from "@/lib/types/lobby";
+import { GraphOptions } from "@/lib/game/graphGenerator";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import {
   Card,
   CardContent,
@@ -18,7 +21,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
 interface CampaignConfigFormProps {
@@ -39,8 +41,20 @@ export function CampaignConfigForm({
     persistenceMode: "CAMPAIGN_BOUND",
     aiStrictness: "FLEXIBLE",
     combatDifficulty: "BALANCED",
+    campaignType: "STORY",
     theme: "High Fantasy",
     startingLocation: "The Crossroads Inn",
+    worldGenOptions: {
+      nodeSpacing: 120,
+      distVariance: 0.2,
+      pathAvoidanceWidth: 40,
+      mainPathNonlinear: true,
+      mainPathWobble: 0.5,
+      nonlinearRotation: false,
+      avoidIntersections: false,
+      shortcutChance: 0.3,
+      shortcutMaxRange: 4,
+    },
     ...defaultConfig,
   });
 
@@ -52,6 +66,16 @@ export function CampaignConfigForm({
 
   const update = (field: keyof CampaignConfig, value: any) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const updateWorldGen = (field: keyof GraphOptions, value: any) => {
+    setFormData((prev) => ({
+      ...prev,
+      worldGenOptions: {
+        ...(prev.worldGenOptions || {}),
+        [field]: value,
+      },
+    }));
   };
 
   return (
@@ -174,6 +198,67 @@ export function CampaignConfigForm({
               <option value="Cyberpunk">Cyberpunk</option>
               <option value="Horror">Horror</option>
             </select>
+          </div>
+
+          <div className="h-px bg-slate-800" />
+
+          {/* Section 4: World Generation */}
+          <div className="space-y-4">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-indigo-400">World Generation</h3>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <div className="space-y-4">
+                <div className="space-y-3">
+                  <div className="flex justify-between">
+                    <Label className="text-xs">Path Clearance</Label>
+                    <span className="text-xs font-mono text-indigo-400">{formData.worldGenOptions?.pathAvoidanceWidth}px</span>
+                  </div>
+                  <Slider 
+                    value={[formData.worldGenOptions?.pathAvoidanceWidth || 40]}
+                    min={0} max={150} step={5}
+                    onValueChange={([val]) => updateWorldGen("pathAvoidanceWidth", val)}
+                  />
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex justify-between">
+                    <Label className="text-xs">Node Spacing</Label>
+                    <span className="text-xs font-mono text-indigo-400">{formData.worldGenOptions?.nodeSpacing}px</span>
+                  </div>
+                  <Slider 
+                    value={[formData.worldGenOptions?.nodeSpacing || 120]}
+                    min={50} max={300} step={10}
+                    onValueChange={([val]) => updateWorldGen("nodeSpacing", val)}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">Natural Curvature (Wobble)</Label>
+                  <Switch 
+                    checked={formData.worldGenOptions?.mainPathNonlinear}
+                    onCheckedChange={(val) => updateWorldGen("mainPathNonlinear", val)}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">Avoid Intersections</Label>
+                  <Switch 
+                    checked={formData.worldGenOptions?.avoidIntersections}
+                    onCheckedChange={(val) => updateWorldGen("avoidIntersections", val)}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">Branch Non-linear</Label>
+                  <Switch 
+                    checked={formData.worldGenOptions?.nonlinearRotation}
+                    onCheckedChange={(val) => updateWorldGen("nonlinearRotation", val)}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
 
           <div className="pt-4">

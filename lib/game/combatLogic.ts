@@ -139,10 +139,11 @@ function getInitiativeStats(entity: WorldEntity): { id: string; stats: { dex: nu
 }
 
 /**
- * Starts a combat encounter
+ * Starts a combat encounter for a specific scene
  */
 export function startCombat(
   state: GameState,
+  sceneId: string,
   playerEntityIds: string[],
   enemyEntityIds: string[]
 ): GameState {
@@ -156,41 +157,80 @@ export function startCombat(
   const initiativeCombatants = combatants.map(e => getInitiativeStats(e));
   const turnOrder = calculateInitiative(initiativeCombatants);
 
-  // 3. Return updated state
+  // 3. Update the specific scene combat
   return {
     ...state,
-    phaseType: "PRIORITY",
-    turnOrder,
-    activeCharacterId: turnOrder[0],
-    combat: {
-      isActive: true,
-      round: 1,
-      enemies: [], // DEPRECATED: use enemyIds
-      enemyIds: enemyEntityIds,
-    },
+    activeCombats: {
+      ...state.activeCombats,
+      [sceneId]: {
+        isActive: true,
+        round: 1,
+        enemyIds: enemyEntityIds,
+        turnOrder,
+        activeCharacterId: turnOrder[0],
+      }
+    }
   };
 }
 
 /**
- * Advances to the next turn in combat
+ * Advances to the next turn in combat for a specific scene
  */
-export function nextCombatTurn(state: GameState): GameState {
-  if (!state.combat.isActive || state.turnOrder.length === 0) return state;
+export function nextCombatTurn(state: GameState, sceneId: string): GameState {
+  const combat = state.activeCombats[sceneId];
+  if (!combat || !combat.isActive || combat.turnOrder.length === 0) return state;
 
-  const currentIndex = state.turnOrder.indexOf(state.activeCharacterId || "");
-  const nextIndex = (currentIndex + 1) % state.turnOrder.length;
-  const nextId = state.turnOrder[nextIndex];
+  const currentIndex = combat.turnOrder.indexOf(combat.activeCharacterId || "");
+  const nextIndex = (currentIndex + 1) % combat.turnOrder.length;
+  const nextId = combat.turnOrder[nextIndex];
 
   // Check round increment (wrapped back to start)
   const nextRound =
-    nextIndex === 0 ? state.combat.round + 1 : state.combat.round;
+    nextIndex === 0 ? combat.round + 1 : combat.round;
 
   return {
     ...state,
-    activeCharacterId: nextId,
-    combat: {
-      ...state.combat,
-      round: nextRound,
-    },
+    activeCombats: {
+      ...state.activeCombats,
+      [sceneId]: {
+        ...combat,
+        activeCharacterId: nextId,
+        round: nextRound,
+      }
+    }
   };
+}
+
+/**
+ * Resolves combat in a specific scene and resets danger
+ */
+export function resolveCombat(state: GameState, sceneId: string): GameState {
+  const combat = state.activeCombats[sceneId];
+  const scene = state.entities[sceneId];
+  if (!combat || !scene || !isLocationEntity(scene)) return state;
+
+  const newState = {
+    ...state,
+    activeCombats: {
+      ...state.activeCombats,
+      [sceneId]: {
+        ...combat,
+        isActive: false,
+      }
+    },
+    entities: {
+      ...state.entities,
+      [sceneId]: {
+        ...scene,
+        data: {
+          ...scene.data,
+          dangerLevel: scene.data.startingDangerLevel
+        }
+      }
+    }
+  };
+  
+  console.log(`[ENGINE] Combat Resolved in ${scene.name}. Danger reset to ${scene.data.startingDangerLevel.toFixed(2)}.`);
+
+  return newState;
 }

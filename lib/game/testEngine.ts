@@ -1,7 +1,7 @@
 import { generateSceneGraph } from "./graphGenerator";
 import { transitionToScene } from "./sceneManager";
 import { checkCombatProbability } from "./combatLogic";
-import { validateSignals } from "@/app/api/chat/route";
+import { validateSignals } from "@/lib/types/ai";
 import { GameState } from "@/lib/types/game";
 import { LocationData } from "@/lib/types/entity";
 
@@ -32,11 +32,9 @@ function testSceneGraph(log: (msg: string) => void) {
   const options = { 
     theme: "High Fantasy", 
     difficulty: "Balanced" as const, 
-    mainPathLength: 10, 
+    campaignLength: "Medium" as const,
     maxBranchDepth: 3,
-    branchStartChance: 0.8, // High chance for testing
-    branchDecayRate: 0.8,
-    crossConnectionChance: 0.2 // High chance for testing loops
+    shortcutChance: 0.2 // High chance for testing loops
   };
   const locations = generateSceneGraph(options);
   const keys = Object.keys(locations);
@@ -50,7 +48,7 @@ function testSceneGraph(log: (msg: string) => void) {
 }
 
 function testSceneTransitions(log: (msg: string) => void) {
-  const options = { theme: "High Fantasy", difficulty: "Balanced" as const, mainPathLength: 5, maxBranchDepth: 1, branchStartChance: 0.5 };
+  const options = { theme: "High Fantasy", difficulty: "Balanced" as const, campaignLength: "Short" as const, maxBranchDepth: 1 };
   const locations = generateSceneGraph(options);
   const startSceneId = Object.keys(locations).find(id => (locations[id].data as any).pathDepth === 0)!;
   const currentLocData = locations[startSceneId].data as LocationData;
@@ -66,10 +64,12 @@ function testSceneTransitions(log: (msg: string) => void) {
       campaignId: "test",
       entities,
       scene: { location: startSceneId, description: "Start" },
+      playerPositions: { "test-user": startSceneId },
       combat: { isActive: false, turnOrder: [], currentTurnIndex: 0, round: 1, enemies: [] },
       turnOrder: [],
       phase: "PLAYER_INPUT",
-      campaignSeed: { theme: "test", difficulty: "Balanced", worldTension: 5, worldEvents: [] }
+      campaignSeed: { theme: "test", difficulty: "Balanced", worldTension: 5, worldEvents: [] },
+      memories: []
     } as any;
   };
 
@@ -78,13 +78,13 @@ function testSceneTransitions(log: (msg: string) => void) {
 
   // Test 1: Blocked (turnCounter = 1)
   const state1 = createTestState(1);
-  const res1 = transitionToScene(state1, targetId);
+  const res1 = transitionToScene(state1, "test-user", targetId);
   const blocked = !!res1.error;
   log(`Test 1 (turnCounter=1): error='${res1.error}', message='${res1.message}'`);
 
   // Test 2: Allowed (turnCounter = 3)
   const state3 = createTestState(3);
-  const res3 = transitionToScene(state3, targetId);
+  const res3 = transitionToScene(state3, "test-user", targetId);
   const allowed = !res3.error;
   log(`Test 2 (turnCounter=3): error='${res3.error}', message='${res3.message}'`);
 
@@ -95,7 +95,7 @@ function testSceneTransitions(log: (msg: string) => void) {
 }
 
 function testDangerSystem(log: (msg: string) => void) {
-  const options = { theme: "High Fantasy", difficulty: "Balanced" as const, mainPathLength: 5, maxBranchDepth: 1 };
+  const options = { theme: "High Fantasy", difficulty: "Balanced" as const, campaignLength: "Short" as const, maxBranchDepth: 1 };
   const locations = generateSceneGraph(options);
   const startSceneId = Object.keys(locations).find(id => (locations[id].data as any).pathDepth === 0)!;
 
@@ -107,13 +107,15 @@ function testDangerSystem(log: (msg: string) => void) {
     campaignId: "test",
     entities,
     scene: { location: startSceneId, description: "Start" },
-    campaignSeed: { theme: "test", difficulty: "Balanced" }
+    playerPositions: { "test-user": startSceneId },
+    campaignSeed: { theme: "test", difficulty: "Balanced" },
+    memories: []
   } as any;
 
   const neighborId = (entities[startSceneId].data as LocationData).connectedLocationIds[0];
   const initialDanger = (entities[neighborId].data as LocationData).dangerLevel;
 
-  const { newState } = transitionToScene(state, neighborId);
+  const { newState } = transitionToScene(state, "test-user", neighborId);
   const newDanger = (newState.entities[neighborId].data as LocationData).dangerLevel;
 
   return {

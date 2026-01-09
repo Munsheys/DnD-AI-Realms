@@ -13,22 +13,70 @@ import {
   NPCData,
   SpellData,
   PlayerData,
+  BaseCharacterData,
+  isLocationEntity,
 } from "@/lib/types/entity";
+import { AIChatSignals } from "@/lib/types/ai";
+
+/**
+ * Records a major world event in the campaign seed.
+ * Limits history to prevent prompt bloat.
+ */
+export function recordWorldEvent(state: GameState, event: string): GameState {
+  const worldEvents = [...state.campaignSeed.worldEvents, event];
+  // Keep only the most recent 10 events for history pruning
+  if (worldEvents.length > 20) {
+    worldEvents.shift();
+  }
+
+  return {
+    ...state,
+    campaignSeed: {
+      ...state.campaignSeed,
+      worldEvents
+    }
+  };
+}
+
+/**
+ * Maintenance tick for game systems.
+ * Called at the end of each turn update.
+ */
+export function tickGameEngine(state: GameState): GameState {
+  let newState = { ...state };
+  
+  // 1. Rumor Decay (Soft canon memories with weight)
+  if (newState.memories) {
+    newState.memories = newState.memories.map(m => {
+      if (m.canon === "soft" && m.active) {
+        const newWeight = Math.max(0, m.weight - 10);
+        return {
+          ...m,
+          weight: newWeight,
+          active: newWeight > 0
+        };
+      }
+      return m;
+    });
+  }
+
+  return newState;
+}
 
 /**
  * Convert a Player WorldEntity to the legacy Character interface
  * Used for UI compatibility
  */
 export function entityToCharacter(entity: WorldEntity): Character {
-  if (entity.type !== "player") {
+  if (!["player", "npc", "enemy"].includes(entity.type)) {
     throw new Error(`Cannot convert entity type ${entity.type} to Character`);
   }
 
-  const data = entity.data as PlayerData;
+  const data = entity.data as BaseCharacterData;
 
   return {
     id: entity.id,
-    userId: data.userId,
+    userId: (data as any).userId || "npc-id",
     name: entity.name,
     race: data.race,
     class: data.class,
@@ -37,11 +85,11 @@ export function entityToCharacter(entity: WorldEntity): Character {
     maxHp: data.maxHp,
     gold: data.gold,
     inventory: [], // Legacy fallback
-    inventoryIds: data.inventoryIds,
+    inventoryIds: data.inventory,
     equippedIds: data.equippedIds,
     knownSpellIds: data.knownSpellIds,
     spellSlots: data.spellSlots,
-    conditions: [], // Add to PlayerData if missing
+    conditions: (data as any).conditions || [],
   };
 }
 
@@ -122,19 +170,30 @@ export function getKnownSpells(
 
 /**
  * Get enemies in combat
- * Supports both old enemies array and new enemyIds
+ * Supports multi-scene activeCombats
  */
 export function getCombatEnemies(
-  state: GameState
+  state: GameState,
+  sceneId?: string
 ): Array<WorldEntity & { data: EnemyData }> {
-  // If using new entity system
-  if (state.combat.enemyIds && state.combat.enemyIds.length > 0) {
-    return getEntities(state, state.combat.enemyIds).filter(
+  let enemyIds: string[] = [];
+
+  if (sceneId) {
+    const combat = state.activeCombats[sceneId];
+    if (combat && combat.enemyIds) {
+      enemyIds = combat.enemyIds;
+    }
+  } else {
+    // Collect all enemy IDs from all active combats
+    enemyIds = Object.values(state.activeCombats).flatMap(c => c.enemyIds || []);
+  }
+
+  if (enemyIds.length > 0) {
+    return getEntities(state, enemyIds).filter(
       (e): e is WorldEntity & { data: EnemyData } => isEnemyEntity(e)
     );
   }
 
-  // Fallback to old enemies array (for backward compatibility)
   return [];
 }
 
@@ -196,6 +255,11 @@ export function updateEntity(
   const entity = state.entities[entityId] as WorldEntity;
   if (!entity) return state;
 
+  // Perform a deep merge for the 'data' field if it exists in the updates
+  const newData = updates.data 
+    ? { ...entity.data, ...updates.data }
+    : entity.data;
+
   return {
     ...state,
     entities: {
@@ -203,6 +267,7 @@ export function updateEntity(
       [entityId]: {
         ...entity,
         ...updates,
+        data: newData,
         lastModified: Date.now(),
       },
     },
@@ -243,4 +308,300 @@ export function formatEntitiesForAI(entities: WorldEntity[]): string {
       return e.name;
     })
     .join(", ");
+}
+
+/**
+ * Authoritatively applies AI signals to the game state
+ * Enforces engine rules like goal approval and combat resolution
+ */
+export function applyAISignals(
+  state: GameState,
+  signals: AIChatSignals
+): GameState {
+  let newState = { ...state };
+  console.log(`[ENGINE] Applying AI Signals: ${JSON.stringify(signals)}`);
+
+  // 1. Process Destructions (Authoritative Block)
+  if (signals.destroyEntities) {
+    signals.destroyEntities.forEach(id => {
+      const entity = newState.entities[id];
+      if (!entity) return;
+
+      // Block AI from destroying core gameplay entities
+      if (["player", "enemy", "npc"].includes(entity.type) && entity.status === "active") {
+        console.warn(`[ENGINE] Rejected unauthorized destruction of ${entity.type}: ${entity.name} (ID: ${id})`);
+        return;
+      }
+
+      console.log(`[ENGINE] Approved destruction: ${entity.name} (type: ${entity.type})`);
+      newState = removeEntity(newState, id);
+    });
+  }
+
+  // 2. Process Creations
+  if (signals.createEntities) {
+    signals.createEntities.forEach(creation => {
+      const timestamp = Date.now();
+      
+      // Special handling for Locations (Procedural Growth)
+      if (creation.type === "location") {
+        const charId = state.turnOrder[0]; // Fallback to first player
+        const userId = (state.entities[charId]?.data as any)?.userId || charId;
+        const currentSceneId = state.playerPositions[userId] || state.scene.location;
+        
+        // Find a suitable template from the same area if possible
+        const currentAreaId = (state.entities[currentSceneId]?.data as any)?.areaId;
+        const templates = getEntitiesByType(state, "sceneTemplate").filter(t => (t.data as any).areaId === currentAreaId);
+        const templateId = templates[0]?.id || "default-template";
+
+        const { addDynamicScene } = require("./graphGenerator");
+        const updatedEntities = addDynamicScene(state.entities, currentSceneId, templateId);
+        
+        // Find the newly created scene
+        const newSceneId = Object.keys(updatedEntities).find(id => id.startsWith('loc-dyn-') && !state.entities[id]);
+        if (newSceneId) {
+            newState.entities = updatedEntities;
+            // Optionally override name/description with AI's specific ones
+            newState.entities[newSceneId].name = creation.name;
+            newState.entities[newSceneId].description = creation.description;
+        }
+        return;
+      }
+
+        const newEntity: WorldEntity = {
+          id: `${creation.type}-${timestamp}-${Math.floor(Math.random() * 1000)}`,
+          type: creation.type,
+          name: creation.name,
+          description: creation.description,
+          createdAt: timestamp,
+          createdBy: "ai",
+          status: "active",
+          persistence: creation.type === "enemy" ? "scene-local" : "persistent",
+          lastModified: timestamp,
+          data: creation.data as any
+        };
+        console.log(`[ENGINE] AI Created Entity: ${newEntity.name} (${newEntity.type})`);
+        newState = addEntity(newState, newEntity);
+      });
+  }
+
+  // 3. Process Modifications (with Engine Approval)
+  if (signals.modifyEntities) {
+    signals.modifyEntities.forEach(mod => {
+      const entity = newState.entities[mod.entityId];
+      if (!entity) return;
+
+      // CRITICAL: Block direct stat/hp modification by AI
+      if (mod.changes.data && ["player", "enemy", "npc"].includes(entity.type)) {
+        const dataMod = mod.changes.data as any;
+        if (dataMod.hp !== undefined || dataMod.maxHp !== undefined || dataMod.stats !== undefined || (dataMod as any).ac !== undefined) {
+          console.warn(`[ENGINE] Rejected unauthorized data modification for ${entity.name}: Restricted fields (hp, stats, ac) detected.`);
+          delete dataMod.hp;
+          delete dataMod.maxHp;
+          delete dataMod.stats;
+          delete (dataMod as any).ac;
+        }
+      }
+
+      // ENGINE APPROVAL: Goal Completion
+      if (isLocationEntity(entity)) {
+        const goalStatus = (mod.changes.data as any)?.goal?.status;
+        if (goalStatus === "COMPLETED") {
+          const locData = entity.data;
+          // Rules for approval:
+          // A. Must have spent at least 3 turns
+          // B. No active combat (simplified check)
+          const isCombatActive = newState.activeCombats[entity.id]?.isActive;
+          
+          if (locData.turnCounter < 3 || isCombatActive) {
+            console.warn(`[ENGINE] Rejected goal completion for ${entity.name}: Turn count ${locData.turnCounter}/3 or active combat.`);
+            // Remove the status change from the mod
+            if (mod.changes.data && (mod.changes.data as any).goal) {
+              delete (mod.changes.data as any).goal.status;
+            }
+          } else {
+            // GOAL APPROVED: Record event
+            newState = recordWorldEvent(newState, `GOAL ACHIEVED: ${entity.name} - ${locData.goal.description}`);
+          }
+        }
+      }
+
+      newState = updateEntity(newState, mod.entityId, mod.changes);
+    });
+  }
+
+  // 4. Process Memories (Hardened Step 4.5)
+  if (signals.createMemories) {
+    // Hard limit: 1 memory proposal per turn (strictly enforced)
+    const memoryProposal = signals.createMemories[0];
+    if (memoryProposal) {
+      const charId = state.activeCharacterId || state.turnOrder[0];
+      const userId = (state.entities[charId]?.data as any)?.userId || charId;
+      const currentLocationId = state.playerPositions[userId] || state.scene.location;
+
+      let targetId = "global";
+      let approved = true;
+      let canon: "hard" | "soft" = memoryProposal.canon || "soft";
+      let confidence: "high" | "medium" | "low" = "medium";
+
+      // AI proposals default to medium; only Engine or direct Player input can be high
+      if (canon === "hard") {
+        confidence = "medium"; // Downgraded if from AI, but still hard if verified
+      }
+
+      if (memoryProposal.scope === "player") {
+        targetId = userId;
+      } else if (memoryProposal.scope === "scene") {
+        targetId = currentLocationId;
+      } else {
+        targetId = "global";
+      }
+
+      // Hard Canon Validation (Global Only for now)
+      if (memoryProposal.scope === "global" && canon === "hard") {
+        const worldEvents = state.campaignSeed.worldEvents;
+        const questFlags = state.campaignSeed.questFlags;
+        const entities = Object.values(state.entities);
+
+        const mentionsEvent = worldEvents.some(e => 
+          memoryProposal.description.toLowerCase().includes(e.toLowerCase())
+        );
+        const mentionsFlag = Object.keys(questFlags).some(f => 
+          memoryProposal.description.toLowerCase().includes(f.toLowerCase())
+        );
+        const mentionsDestroyedEntity = entities.some(ent => 
+          ent.status === "destroyed" && memoryProposal.description.toLowerCase().includes(ent.name.toLowerCase())
+        );
+
+        if (!mentionsEvent && !mentionsFlag && !mentionsDestroyedEntity) {
+          console.warn(`[ENGINE] Global Hard Canon Downgraded: "${memoryProposal.name}" - No authoritative basis found.`);
+          canon = "soft";
+        }
+      }
+
+      if (approved) {
+        // Enforce uniqueness (scope + targetId + name)
+        const existingMemoryIndex = newState.memories?.findIndex(m => 
+          m.scope === memoryProposal.scope && 
+          m.targetId === targetId && 
+          m.name === memoryProposal.name
+        );
+
+        if (existingMemoryIndex !== undefined && existingMemoryIndex >= 0) {
+          // Update timestamp and re-activate if re-proposed
+          newState.memories = [...(newState.memories || [])];
+          newState.memories[existingMemoryIndex] = {
+            ...newState.memories[existingMemoryIndex],
+            description: memoryProposal.description, // UPDATE: Capture new details
+            canon: canon, // UPDATE: Promote to hard if verified
+            active: true,
+            timestamp: Date.now()
+          };
+          console.log(`[ENGINE] Memory Refresh (Active): "${memoryProposal.name}"`);
+        } else {
+          // Max 2 active memories per scope (deactivate oldest if needed)
+          const activeMemoriesInScope = newState.memories.filter(m => 
+            m.scope === memoryProposal.scope && 
+            m.targetId === targetId && 
+            m.active
+          ).sort((a, b) => a.timestamp - b.timestamp);
+
+          if (activeMemoriesInScope.length >= 2) {
+            const oldestId = activeMemoriesInScope[0].id;
+            newState.memories = newState.memories.map(m => 
+              m.id === oldestId ? { ...m, active: false } : m
+            );
+            console.log(`[ENGINE] Memory Evicted (Inactive): ${activeMemoriesInScope[0].name}`);
+          }
+
+          const newMemory = {
+            id: `mem-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            name: memoryProposal.name,
+            description: memoryProposal.description,
+            scope: memoryProposal.scope,
+            targetId,
+            source: "ai" as const,
+            canon,
+            confidence,
+            active: true,
+            weight: 100, // Full weight for new memories
+            timestamp: Date.now()
+          };
+
+          // 4.6.3 CANON CONFLICT RESOLUTION
+          // If this is Hard Canon, suppress any Soft Canon or Rumors with the same targetId and name overlap
+          if (newMemory.canon === "hard") {
+            newState.memories = (newState.memories || []).map(m => {
+              if (m.targetId === newMemory.targetId && 
+                  m.canon === "soft" && 
+                  m.active && 
+                  (m.name.toLowerCase().includes(newMemory.name.toLowerCase()) || 
+                   newMemory.name.toLowerCase().includes(m.name.toLowerCase()))) {
+                console.log(`[ENGINE] Canon Conflict: Suppressing soft memory "${m.name}" in favor of hard canon "${newMemory.name}"`);
+                return { ...m, active: false };
+              }
+              return m;
+            });
+          }
+
+          newState.memories = [...(newState.memories || []), newMemory];
+          console.log(`[ENGINE] Approved Hardened Memory: "${newMemory.name}" (Canon: ${newMemory.canon})`);
+
+          // RUMOR SPREAD: If scene memory, propagate to neighbors as soft rumors
+          if (newMemory.scope === "scene" && newMemory.targetId !== "global") {
+            const scene = newState.entities[newMemory.targetId];
+            if (scene && isLocationEntity(scene)) {
+              const neighbors = (scene.data as any).connectedLocationIds || [];
+              neighbors.forEach((neighborId: string) => {
+                // Hop 1: Primary Spread (50% weight)
+                const rumor1 = {
+                  id: `rumor1-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                  name: `Rumor: ${newMemory.name}`,
+                  description: `Word reaches you: ${newMemory.description}`,
+                  scope: "scene" as const,
+                  targetId: neighborId,
+                  source: "ai" as const,
+                  canon: "soft" as const,
+                  confidence: "low" as const,
+                  active: true,
+                  weight: 50,
+                  timestamp: Date.now()
+                };
+                newState.memories.push(rumor1);
+                console.log(`[ENGINE] Rumor SPREAD (Hop 1) to ${neighborId}: "${rumor1.name}"`);
+
+                // Hop 2: Secondary Spread (25% weight)
+                const neighborScene = newState.entities[neighborId];
+                if (neighborScene && isLocationEntity(neighborScene)) {
+                  const secondaryNeighbors = (neighborScene.data as any).connectedLocationIds || [];
+                  secondaryNeighbors.forEach((secId: string) => {
+                    // Don't spread back to original source or duplicate in neighbor
+                    if (secId !== newMemory.targetId && secId !== neighborId) {
+                      const rumor2 = {
+                        id: `rumor2-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                        name: `Fading Rumor: ${newMemory.name}`,
+                        description: `Vague reports: ${newMemory.description}`,
+                        scope: "scene" as const,
+                        targetId: secId,
+                        source: "ai" as const,
+                        canon: "soft" as const,
+                        confidence: "low" as const,
+                        active: true,
+                        weight: 25,
+                        timestamp: Date.now()
+                      };
+                      newState.memories.push(rumor2);
+                      console.log(`[ENGINE] Rumor SPREAD (Hop 2) to ${secId}: "${rumor2.name}"`);
+                    }
+                  });
+                }
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return newState;
 }

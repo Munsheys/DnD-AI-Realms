@@ -71,6 +71,85 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
   const MAX_TOTAL_NODES = 120;
   const CANVAS_CENTER = 2500;
   
+  // 0. Generate Areas (Thematic Regions)
+  const areas: Record<string, WorldEntity> = {};
+  const templates: Record<string, WorldEntity> = {};
+  
+  const areaThematics: Record<string, { themes: string[], descriptions: string[], tags: string[][] }> = {
+    "Jungle": {
+      themes: ["Ancient Ruins", "Hidden Grove", "Jagged Cliffs", "Tribal Settlement"],
+      descriptions: ["Ancient stone covered in vines.", "A sun-dappled clearing.", "Dangerous cliffs overlooking the canopy.", "A small cluster of mud huts."],
+      tags: [["ancient", "mysterious"], ["lush", "peaceful"], ["rugged", "wide-view"], ["social", "wild"]]
+    },
+    "Dungeon": {
+      themes: ["Torture Chamber", "Grand Library", "Ritual Altar", "Collapsed Hall"],
+      descriptions: ["Rusted chains hang from the ceiling.", "Shelves of rotting scrolls.", "A stone slab stained with dry blood.", "Rubble blocks the path."],
+      tags: [["dark", "grim"], ["arcane", "dusty"], ["holy", "ominous"], ["ruined", "trapped"]]
+    },
+    "City": {
+      themes: ["Busy Market", "Noble Estate", "Dockside Tavern", "Shady Alleyway"],
+      descriptions: ["Crowds jostle between colorful stalls.", "White marble and manicured gardens.", "The smell of salt and ale.", "Dark corners and dripping pipes."],
+      tags: [["social", "noisy"], ["wealthy", "guarded"], ["lively", "maritime"], ["urban", "crime"]]
+    }
+  };
+
+  const areaThemes = Object.keys(areaThematics);
+  const numAreas = 3 + (campaignLength === "Long" ? 2 : campaignLength === "Medium" ? 1 : 0);
+  
+  for (let i = 0; i < numAreas; i++) {
+    const themeIdx = i % areaThemes.length;
+    const themeName = areaThemes[themeIdx];
+    const themeData = areaThematics[themeName];
+    const areaId = `area-${i + 1}`;
+    
+    areas[areaId] = {
+      id: areaId,
+      type: "area",
+      name: `${themeName} Region`,
+      description: `A vast region characterized by its ${themeName.toLowerCase()} environment.`,
+      createdAt: Date.now(),
+      createdBy: "system",
+      status: "active",
+      persistence: "persistent",
+      lastModified: Date.now(),
+      data: {
+        name: `${themeName} Region`,
+        theme: themeName,
+        description: `Coherent thematic region: ${themeName}`,
+        sceneIds: [],
+        connectedAreaIds: i > 0 ? [`area-${i}`] : [],
+        isUnlocked: i === 0,
+        themeTags: [themeName.toLowerCase()]
+      } as any
+    };
+    
+    if (i > 0) {
+      (areas[`area-${i}`].data as any).connectedAreaIds.push(areaId);
+    }
+
+    // Generate 4 SceneTemplates per Area
+    for (let t = 0; t < 4; t++) {
+      const templateId = `${areaId}-template-${t + 1}`;
+      templates[templateId] = {
+        id: templateId,
+        type: "sceneTemplate",
+        name: themeData.themes[t],
+        description: themeData.descriptions[t],
+        createdAt: Date.now(),
+        createdBy: "system",
+        status: "active",
+        persistence: "persistent",
+        lastModified: Date.now(),
+        data: {
+          areaId,
+          baseDescription: themeData.descriptions[t],
+          possibleFeatures: themeData.tags[t],
+          difficultyRange: { min: 1, max: 20 }
+        } as any
+      };
+    }
+  }
+
   // Track branch-level data
   const branchRegistry: Record<string, { totalForks: number; maxDepth: number }> = {};
 
@@ -100,6 +179,7 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
     
     // 1. Node-Node Overlap
     for (const eid in entities) {
+        if (entities[eid].type !== "location") continue;
         const data = entities[eid].data as LocationData;
         if (getDistance(newX, newY, data.x, data.y) < nodeSpacing) return true;
     }
@@ -107,6 +187,7 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
     // 2. Node-Edge Proximity (Path "Width" Avoidance)
     if (pathAvoidanceWidth > 0) {
       for (const eid in entities) {
+        if (entities[eid].type !== "location") continue;
         const data = entities[eid].data as LocationData;
         for (const neighborId of data.connectedLocationIds) {
           // Optimization: Only check each edge once (eid < neighborId)
@@ -129,6 +210,7 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
         const p2 = { x: newX, y: newY };
         
         for (const eid in entities) {
+            if (entities[eid].type !== "location") continue;
             const data = entities[eid].data as LocationData;
             for (const neighborId of data.connectedLocationIds) {
                 const neighbor = entities[neighborId]?.data as LocationData;
@@ -166,6 +248,13 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
     // Depth-based danger logic with Tension Scale
     const baseDanger = (0.1 + (i / mainPathLength) * 0.4);
     const dangerLevel = Math.min(1.0, baseDanger * dangerScale * globalTensionScale);
+
+    const areaIdx = Math.min(numAreas - 1, Math.floor((i / mainPathLength) * numAreas));
+    const areaId = `area-${areaIdx + 1}`;
+    
+    // Pick a random template from this area
+    const areaTemplates = Object.values(templates).filter(t => (t.data as any).areaId === areaId);
+    const template = areaTemplates[rng.int(0, areaTemplates.length)];
 
     let newX: number, newY: number;
 
@@ -207,8 +296,8 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
     entities[sceneId] = {
       id: sceneId,
       type: "location",
-      name: i === 0 ? "Starting Scene" : `Scene ${i + 1}`,
-      description: i === 0 ? "The beginning of your journey." : "A key location on the main path.",
+      name: i === 0 ? "Entry Point" : template.name,
+      description: i === 0 ? "The beginning of your journey." : template.description,
       createdAt: Date.now(),
       createdBy: "system",
       status: "active",
@@ -229,11 +318,20 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
         dangerLevel: dangerLevel,
         difficultyRating: Math.round((i + 1) * dangerScale * globalTensionScale),
         isDiscovered: i === 0,
-        features: [],
+        features: i === 0 ? [] : (template.data as any).possibleFeatures,
         connectedLocationIds: [],
-        childEntityIds: []
+        childEntityIds: [],
+        areaId,
+        templateId: template?.id, // Link to template
+        goal: {
+          description: i === 0 ? "Explore the surroundings and find a way forward." : `Complete the objective in ${template.name}.`,
+          status: "PENDING",
+          requiredByEngine: i > 0
+        }
       } as LocationData
     };
+
+    (areas[areaId].data as any).sceneIds.push(sceneId);
 
     mainPathIds.push(sceneId);
 
@@ -291,11 +389,16 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
                 }
             }
 
+            // Pick a random template from the parent's area
+            const areaId = (entities[parentId].data as LocationData).areaId;
+            const areaTemplates = Object.values(templates).filter(t => (t.data as any).areaId === areaId);
+            const template = areaTemplates[rng.int(0, areaTemplates.length)];
+
             entities[newNodeId] = {
                 id: newNodeId,
                 type: "location",
-                name: `Exploration ${newNodeId.split('-')[1]}`,
-                description: "Deep in a side path.",
+                name: template.name,
+                description: template.description,
                 createdAt: Date.now(),
                 createdBy: "system",
                 status: "active",
@@ -317,11 +420,21 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
                     dangerLevel: danger,
                     difficultyRating: Math.max(1, Math.round(parentData.difficultyRating * sidePathRiskModifier * (1 + branchDangerBonus))),
                     isDiscovered: false,
-                    features: ["side-quest"],
+                    features: (template.data as any).possibleFeatures,
                     connectedLocationIds: [parentId],
-                    childEntityIds: []
+                    childEntityIds: [],
+                    areaId,
+                    templateId: template.id,
+                    goal: {
+                        description: `Complete the exploration of ${template.name}.`,
+                        status: "PENDING",
+                        requiredByEngine: true
+                    }
                 } as LocationData
             };
+            if (areas[areaId]) {
+                (areas[areaId].data as any).sceneIds.push(newNodeId);
+            }
             parentData.connectedLocationIds.push(newNodeId);
             branchRegistry[currentBranchId].maxDepth = Math.max(branchRegistry[currentBranchId].maxDepth, parentData.branchDepth + 1);
             generateRecursiveBranch(newNodeId, currentBranchId);
@@ -359,11 +472,16 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
             }
             if (!placed) return;
 
+            // Pick a random template from the parent's area
+            const areaId = (entities[parentId].data as LocationData).areaId;
+            const areaTemplates = Object.values(templates).filter(t => (t.data as any).areaId === areaId);
+            const template = areaTemplates[rng.int(0, areaTemplates.length)];
+
             entities[newNodeId] = {
                 id: newNodeId,
                 type: "location",
-                name: `Secret Path ${newNodeId.split('-')[1]}`,
-                description: "A hidden deviation.",
+                name: template.name,
+                description: template.description,
                 createdAt: Date.now(),
                 createdBy: "system",
                 status: "active",
@@ -385,11 +503,21 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
                     dangerLevel: danger,
                     difficultyRating: Math.max(1, Math.round(parentData.difficultyRating * sidePathRiskModifier * (1 + branchDangerBonus))),
                     isDiscovered: false,
-                    features: ["discovery"],
+                    features: (template.data as any).possibleFeatures,
                     connectedLocationIds: [parentId],
-                    childEntityIds: []
+                    childEntityIds: [],
+                    areaId,
+                    templateId: template.id,
+                    goal: {
+                        description: `Discover the secrets of ${template.name}.`,
+                        status: "PENDING",
+                        requiredByEngine: false
+                    }
                 } as LocationData
             };
+            if (areas[areaId]) {
+                (areas[areaId].data as any).sceneIds.push(newNodeId);
+            }
             
             parentData.connectedLocationIds.push(newNodeId);
             parentData.branchForkAttempts++;
@@ -509,5 +637,79 @@ export function generateSceneGraph(options: GraphOptions): Record<string, WorldE
     attemptShortcut();
   });
 
+  // Merge areas and templates into entities
+  Object.assign(entities, areas);
+  Object.assign(entities, templates);
+
   return entities;
+}
+
+/**
+ * Procedural growth: Adds a new scene dynamicly based on AI intent
+ * Triggers on exploration actions when a path doesn't exist
+ */
+export function addDynamicScene(
+    state: Record<string, WorldEntity>,
+    parentId: string,
+    templateId: string,
+    edgeName?: string
+): Record<string, WorldEntity> {
+    const parent = state[parentId];
+    if (!parent || parent.type !== "location") return state;
+    
+    const template = state[templateId];
+    if (!template || template.type !== "sceneTemplate") return state;
+
+    const parentData = parent.data as LocationData;
+    const timestamp = Date.now();
+    const newId = `loc-dyn-${timestamp}`;
+
+    // Simple offset for placement
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 120;
+    const newX = parentData.x + Math.cos(angle) * distance;
+    const newY = parentData.y + Math.sin(angle) * distance;
+
+    const newScene: WorldEntity = {
+        id: newId,
+        type: "location",
+        name: template.name,
+        description: template.description,
+        createdAt: timestamp,
+        createdBy: "ai",
+        status: "active",
+        persistence: "persistent",
+        lastModified: timestamp,
+        data: {
+            sceneType: "BRANCH",
+            pathDepth: parentData.pathDepth + 1,
+            branchId: `dyn-${parentId}`,
+            branchTier: parentData.branchTier + 1,
+            branchDepth: 1,
+            x: newX,
+            y: newY,
+            turnCounter: 0,
+            dangerLevel: parentData.dangerLevel,
+            startingDangerLevel: parentData.dangerLevel,
+            difficultyRating: parentData.difficultyRating,
+            isDiscovered: true,
+            features: (template.data as any).possibleFeatures,
+            connectedLocationIds: [parentId],
+            childEntityIds: [],
+            areaId: (template.data as any).areaId,
+            templateId,
+            goal: { description: "Explore this new area.", status: "PENDING", requiredByEngine: false }
+        } as any
+    };
+
+    const newState = { ...state, [newId]: newScene };
+    (newState[parentId].data as LocationData).connectedLocationIds.push(newId);
+    
+    // Update Area index
+    const areaId = (template.data as any).areaId;
+    if (newState[areaId]) {
+        (newState[areaId].data as any).sceneIds.push(newId);
+    }
+
+    return newState;
 }
