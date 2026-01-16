@@ -66,8 +66,10 @@ function testSceneTransitions(log: (msg: string) => void) {
       scene: { location: startSceneId, description: "Start" },
       playerPositions: { "test-user": startSceneId },
       combat: { isActive: false, turnOrder: [], currentTurnIndex: 0, round: 1, enemies: [] },
+      activeCombats: {},
       turnOrder: [],
       phase: "PLAYER_INPUT",
+      timeOfDay: "Morning",
       campaignSeed: { theme: "test", difficulty: "Balanced", worldTension: 5, worldEvents: [] },
       memories: []
     } as any;
@@ -108,6 +110,7 @@ function testDangerSystem(log: (msg: string) => void) {
     entities,
     scene: { location: startSceneId, description: "Start" },
     playerPositions: { "test-user": startSceneId },
+    activeCombats: {},
     campaignSeed: { theme: "test", difficulty: "Balanced" },
     memories: []
   } as any;

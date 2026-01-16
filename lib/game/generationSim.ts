@@ -62,7 +62,7 @@ export interface CharacterSimOptions {
   manualXp?: number;
   manualSkills?: Skill[];
   manualSpellSlots?: Record<number, { current: number; max: number }>;
-  manualInventory?: string[];
+  manualInventoryIds?: string[]; // IDs of existing items or pre-simulation items
   manualAffinity?: Record<string, number>;
 }
 
@@ -397,7 +397,7 @@ export function simulateCharacterGeneration(options: CharacterSimOptions): World
       weaponProficiencies: profs.weapons,
       armorProficiencies: cls === "fighter" ? ["light", "medium", "heavy"] : ["light"],
       spellSlots: options.manualSpellSlots || spellSlots,
-      inventory: options.manualInventory || [],
+      inventoryId: `inv-sim-${timestamp}-${Math.random().toString(36).substr(2, 5)}`, // Simulated ID
       equippedIds: [],
       knownSpellIds: []
   };
@@ -505,7 +505,7 @@ export function simulatePlayerGeneration(options: PlayerSimOptions): WorldEntity
         return slots;
     })(),
     gold: options.manualGold !== undefined ? options.manualGold : 10,
-    inventory: [], // IDs
+    inventoryId: `inv-player-${timestamp}`, // Placeholder ID
     equippedIds: [],
     knownSpellIds: []
   };

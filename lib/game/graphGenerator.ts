@@ -652,7 +652,8 @@ export function addDynamicScene(
     state: Record<string, WorldEntity>,
     parentId: string,
     templateId: string,
-    edgeName?: string
+    edgeName?: string,
+    rng: Random = new Random(Date.now())
 ): Record<string, WorldEntity> {
     const parent = state[parentId];
     if (!parent || parent.type !== "location") return state;
@@ -665,7 +666,7 @@ export function addDynamicScene(
     const newId = `loc-dyn-${timestamp}`;
 
     // Simple offset for placement
-    const angle = Math.random() * Math.PI * 2;
+    const angle = rng.next() * Math.PI * 2;
     const distance = 120;
     const newX = parentData.x + Math.cos(angle) * distance;
     const newY = parentData.y + Math.sin(angle) * distance;

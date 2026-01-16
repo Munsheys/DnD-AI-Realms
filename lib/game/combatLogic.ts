@@ -1,4 +1,4 @@
-import { GameState, Character, Enemy } from "@/lib/types/game";
+import { GameState, Character, Enemy, ActionIntent } from "@/lib/types/game";
 import { calculateInitiative } from "./diceEngine";
 import { WorldEntity, LocationData, EnemyData } from "@/lib/types/entity";
 import { isLocationEntity } from "@/lib/types/entity";
@@ -77,16 +77,27 @@ export function shouldAutoTriggerCombat(
  * Assess risk factor of a player action
  * Returns a value to add to current dangerLevel (0.0 - 0.3)
  */
-export function assessActionRisk(actionText: string): number {
+export function assessActionRisk(actionText: string, intent?: ActionIntent): number {
   const lower = actionText.toLowerCase();
   
+  // 4.6+ Intent-Based Risk (Highest Priority)
+  if (intent) {
+    if (intent.intent === "combat") return 0.25;
+    if (intent.intent === "magic") return 0.15;
+    if (intent.intent === "stealth") return 0.05;
+    if (intent.intent === "exploration") return 0.05;
+  }
+
+  // Keyword Fallback (Old logic)
   // High risk actions (+0.2 - 0.3)
   if (
     lower.includes("attack") ||
     lower.includes("charge") ||
     lower.includes("break down") ||
     lower.includes("smash") ||
-    lower.includes("destroy")
+    lower.includes("destroy") ||
+    lower.includes("kill") ||
+    lower.includes("fight")
   ) {
     return 0.25;
   }
@@ -97,7 +108,9 @@ export function assessActionRisk(actionText: string): number {
     lower.includes("search") ||
     lower.includes("open") ||
     lower.includes("touch") ||
-    lower.includes("take")
+    lower.includes("take") ||
+    lower.includes("steal") ||
+    lower.includes("grab")
   ) {
     return 0.1;
   }
@@ -107,7 +120,8 @@ export function assessActionRisk(actionText: string): number {
     lower.includes("sneak") ||
     lower.includes("hide") ||
     lower.includes("whisper") ||
-    lower.includes("carefully")
+    lower.includes("carefully") ||
+    lower.includes("quietly")
   ) {
     return 0.05;
   }
@@ -117,7 +131,8 @@ export function assessActionRisk(actionText: string): number {
     lower.includes("wait") ||
     lower.includes("observe") ||
     lower.includes("listen") ||
-    lower.includes("rest")
+    lower.includes("rest") ||
+    lower.includes("sleep")
   ) {
     return 0;
   }
@@ -168,6 +183,7 @@ export function startCombat(
         enemyIds: enemyEntityIds,
         turnOrder,
         activeCharacterId: turnOrder[0],
+        turnCount: 1,
       }
     }
   };

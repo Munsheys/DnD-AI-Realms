@@ -8,15 +8,41 @@ import {
   isEnemyEntity,
   isNPCEntity,
   isSpellEntity,
+  isLocationEntity,
+  isInventoryEntity,
   ItemData,
   EnemyData,
   NPCData,
   SpellData,
   PlayerData,
   BaseCharacterData,
-  isLocationEntity,
+  InventoryData,
 } from "@/lib/types/entity";
 import { AIChatSignals } from "@/lib/types/ai";
+
+/**
+ * Creates a new blank Inventory Entity for a character.
+ */
+export function createInventory(ownerId: string): WorldEntity & { data: InventoryData } {
+  const inventoryId = `inv-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  return {
+    id: inventoryId,
+    type: "inventory",
+    name: "Inventory",
+    description: "Item Container",
+    createdAt: Date.now(),
+    createdBy: "system",
+    status: "active",
+    persistence: "persistent",
+    lastModified: Date.now(),
+    data: {
+      ownerId,
+      items: [],
+      capacity: 100, // Default weight limit
+      currentWeight: 0
+    }
+  };
+}
 
 /**
  * Records a major world event in the campaign seed.
@@ -67,12 +93,21 @@ export function tickGameEngine(state: GameState): GameState {
  * Convert a Player WorldEntity to the legacy Character interface
  * Used for UI compatibility
  */
-export function entityToCharacter(entity: WorldEntity): Character {
+export function entityToCharacter(entity: WorldEntity, state?: GameState): Character {
   if (!["player", "npc", "enemy"].includes(entity.type)) {
     throw new Error(`Cannot convert entity type ${entity.type} to Character`);
   }
 
   const data = entity.data as BaseCharacterData;
+
+  // Resolve Inventory items if state is provided
+  let resolvedInventoryIds: string[] = [];
+  if (state && data.inventoryId) {
+    const inventoryEntity = state.entities[data.inventoryId];
+    if (inventoryEntity && isInventoryEntity(inventoryEntity)) {
+      resolvedInventoryIds = inventoryEntity.data.items;
+    }
+  }
 
   return {
     id: entity.id,
@@ -84,8 +119,8 @@ export function entityToCharacter(entity: WorldEntity): Character {
     hp: data.hp,
     maxHp: data.maxHp,
     gold: data.gold,
-    inventory: [], // Legacy fallback
-    inventoryIds: data.inventory,
+    inventory: [], // DEPRECATED
+    inventoryIds: resolvedInventoryIds, 
     equippedIds: data.equippedIds,
     knownSpellIds: data.knownSpellIds,
     spellSlots: data.spellSlots,
@@ -311,6 +346,40 @@ export function formatEntitiesForAI(entities: WorldEntity[]): string {
 }
 
 /**
+ * Authoritatively clamps AI-provided entity data to safe engine ranges.
+ * Prevents "Power Creep" or "Hallucinated" stats.
+ */
+function clampEntityData(type: string, data: any): any {
+  const clamped = { ...data };
+
+  if (type === "enemy" || type === "npc") {
+    // HP Clamping: 1 - 500 (Max for current engine version)
+    if (clamped.hp !== undefined) clamped.hp = Math.max(1, Math.min(500, clamped.hp));
+    if (clamped.maxHp !== undefined) clamped.maxHp = Math.max(1, Math.min(500, clamped.maxHp));
+    
+    // Stat Clamping: 1 - 30 (Standard D&D cap)
+    if (clamped.stats) {
+      Object.keys(clamped.stats).forEach(stat => {
+        clamped.stats[stat] = Math.max(1, Math.min(30, clamped.stats[stat]));
+      });
+    }
+
+    // AC Clamping: 5 - 25
+    if (clamped.ac !== undefined) clamped.ac = Math.max(5, Math.min(25, clamped.ac));
+  }
+
+  if (type === "item") {
+    // Value Clamping: 0 - 10000 gold
+    if (clamped.value !== undefined) clamped.value = Math.max(0, Math.min(10000, clamped.value));
+    
+    // Weight Clamping: 0 - 100 lbs
+    if (clamped.weight !== undefined) clamped.weight = Math.max(0, Math.min(100, clamped.weight));
+  }
+
+  return clamped;
+}
+
+/**
  * Authoritatively applies AI signals to the game state
  * Enforces engine rules like goal approval and combat resolution
  */
@@ -378,9 +447,9 @@ export function applyAISignals(
           status: "active",
           persistence: creation.type === "enemy" ? "scene-local" : "persistent",
           lastModified: timestamp,
-          data: creation.data as any
+          data: clampEntityData(creation.type, creation.data || {})
         };
-        console.log(`[ENGINE] AI Created Entity: ${newEntity.name} (${newEntity.type})`);
+        console.log(`[ENGINE] AI Created Entity (Clamped): ${newEntity.name} (${newEntity.type})`);
         newState = addEntity(newState, newEntity);
       });
   }
@@ -544,11 +613,15 @@ export function applyAISignals(
             });
           }
 
-          newState.memories = [...(newState.memories || []), newMemory];
+        newState.memories = [...(newState.memories || []), newMemory];
           console.log(`[ENGINE] Approved Hardened Memory: "${newMemory.name}" (Canon: ${newMemory.canon})`);
 
-          // RUMOR SPREAD: If scene memory, propagate to neighbors as soft rumors
-          if (newMemory.scope === "scene" && newMemory.targetId !== "global") {
+          // RUMOR SPREAD: Throttled Protocol (Hardening 4.6.2)
+          // Only high/medium confidence memories spread to neighbors to prevent budget bloat
+          const memoryConfidence = (newMemory as any).confidence;
+          const shouldSpread = memoryConfidence === "high" || (memoryConfidence === "medium" && Math.random() > 0.5);
+
+          if (shouldSpread && newMemory.scope === "scene" && newMemory.targetId !== "global") {
             const scene = newState.entities[newMemory.targetId];
             if (scene && isLocationEntity(scene)) {
               const neighbors = (scene.data as any).connectedLocationIds || [];

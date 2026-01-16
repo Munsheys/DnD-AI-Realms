@@ -135,6 +135,8 @@ export interface GameState {
   memories: Memory[]; // NEW: Persistent memory system
   narrativeAnchors: NarrativeAnchor[]; // NEW: Long-term narrative anchors
   turnCount: number; // NEW: Global turn counter
+  timeOfDay: "Morning" | "Afternoon" | "Evening" | "Night"; // NEW: Global clock
+  mode?: "PLAY" | "SANDBOX_BOOTSTRAP"; // NEW: Game mode
   isLoading?: boolean; // NEW: Flag for multiplayer load indicators
   sceneLocks: Record<string, { // sceneId -> Lock object
     isLocked: boolean;
@@ -148,6 +150,7 @@ export interface CombatState {
   enemyIds: string[];
   turnOrder: string[]; // local turn order for this scene
   activeCharacterId?: string; // whose turn it is in THIS scene
+  turnCount: number;
 }
 
 export interface Enemy {

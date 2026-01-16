@@ -63,6 +63,7 @@ function createPhase6MockState(): GameState {
     memories: [],
     narrativeAnchors: [],
     turnCount: 0,
+    timeOfDay: "Morning",
     sceneLocks: {}
   };
 }
@@ -168,6 +169,9 @@ export async function runVerificationPhase6(): Promise<TestResult[]> {
   // Test 6.6: Narrative Anchor Injection (Every 10 turns)
   let state66 = createPhase6MockState();
   state66.turnCount = 10;
+  state66.narrativeAnchors = [{ 
+    id: "anc-1", name: "The Prophecy", description: "Fate"
+  }];
   const prompt66 = compilePrompt(state66, PLAYER_A);
   const success66 = prompt66.includes("[NARRATIVE ANCHORS]") && prompt66.includes("The Prophecy");
   

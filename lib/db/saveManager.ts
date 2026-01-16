@@ -15,6 +15,15 @@ export interface SaveSlot {
 
 const COLLECTION_NAME = "saves";
 
+export const saveManagerDeps = {
+  doc,
+  setDoc,
+  getDoc,
+  collection,
+  query,
+  getDocs
+};
+
 /**
  * Creates or updates a save slot
  */
@@ -25,7 +34,7 @@ export async function saveGame(
   previewText: string = "No preview available"
 ): Promise<void> {
   const docId = `${campaignId}_${slotId}`;
-  const saveRef = doc(db, COLLECTION_NAME, docId);
+  const saveRef = saveManagerDeps.doc(db, COLLECTION_NAME, docId);
   
   const save: SaveSlot = {
     id: slotId,
@@ -36,7 +45,7 @@ export async function saveGame(
     previewText
   };
 
-  await setDoc(saveRef, save);
+  await saveManagerDeps.setDoc(saveRef, save);
 }
 
 /**
@@ -47,8 +56,8 @@ export async function loadGame(
   slotId: SaveSlotId
 ): Promise<GameState | null> {
   const docId = `${campaignId}_${slotId}`;
-  const saveRef = doc(db, COLLECTION_NAME, docId);
-  const snap = await getDoc(saveRef);
+  const saveRef = saveManagerDeps.doc(db, COLLECTION_NAME, docId);
+  const snap = await saveManagerDeps.getDoc(saveRef);
 
   if (snap.exists()) {
     const save = snap.data() as SaveSlot;
@@ -61,9 +70,9 @@ export async function loadGame(
  * Lists all available saves for a campaign
  */
 export async function listSaves(campaignId: string): Promise<SaveSlot[]> {
-  const savesRef = collection(db, COLLECTION_NAME);
-  const q = query(savesRef, where("campaignId", "==", campaignId));
-  const snap = await getDocs(q);
+  const savesRef = saveManagerDeps.collection(db, COLLECTION_NAME);
+  const q = saveManagerDeps.query(savesRef, where("campaignId", "==", campaignId));
+  const snap = await saveManagerDeps.getDocs(q);
   
   const saves: SaveSlot[] = [];
   snap.forEach(doc => {

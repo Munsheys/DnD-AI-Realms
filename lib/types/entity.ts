@@ -11,7 +11,8 @@ export type EntityType =
   | "spell"
   | "player"
   | "area"
-  | "sceneTemplate";
+  | "sceneTemplate"
+  | "inventory";
 
 export type EntityStatus = "active" | "destroyed" | "hidden" | "completed" | "consumed";
 
@@ -126,7 +127,8 @@ export interface WorldEntity {
     | SpellData
     | PlayerData
     | AreaData
-    | SceneTemplateData;
+    | SceneTemplateData
+    | InventoryData;
 }
 
 // ============================================================================
@@ -166,6 +168,14 @@ export interface ItemData {
 
   // Requirements
   proficiencyRequired?: string[]; // e.g., ["martial", "longsword"]
+}
+
+// Inventory Data
+export interface InventoryData {
+  ownerId: string;
+  items: string[]; // List of Item Entity IDs
+  capacity: number; // Max total weight allowance
+  currentWeight: number; // Current calculated weight
 }
 
 // ============================================================================
@@ -208,7 +218,7 @@ export interface BaseCharacterData {
   spellSlots: Record<number, { current: number; max: number }>; // Keys 1-9, level 0 (cantrips) are at-will
 
   // Inventory & Equipment
-  inventory: string[]; // ID references to Items
+  inventoryId: string; // Reference to the Inventory Entity
   equippedIds: string[]; // Specific to equipment slots
   knownSpellIds: string[];
 }
@@ -383,3 +393,4 @@ export function isLocationEntity(e: WorldEntity): e is WorldEntity & { data: Loc
 export function isEffectEntity(e: WorldEntity): e is WorldEntity & { data: EffectData } { return e.type === "effect"; }
 export function isQuestEntity(e: WorldEntity): e is WorldEntity & { data: QuestData } { return e.type === "quest"; }
 export function isSpellEntity(e: WorldEntity): e is WorldEntity & { data: SpellData } { return e.type === "spell"; }
+export function isInventoryEntity(e: WorldEntity): e is WorldEntity & { data: InventoryData } { return e.type === "inventory"; }

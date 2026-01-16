@@ -1,0 +1,484 @@
+{
+  "version": 1,
+  "lastUpdated": 1768467469444,
+  "configs": {
+    "NPC": {
+      "entityType": "NPC",
+      "fields": [
+        {
+          "fieldName": "hp",
+          "source": "engine",
+          "description": "Hit points calculated from level/con"
+        },
+        {
+          "fieldName": "stats",
+          "source": "engine",
+          "description": "D&D Ability scores"
+        },
+        {
+          "fieldName": "race",
+          "source": "engine",
+          "description": "Character race"
+        },
+        {
+          "fieldName": "class",
+          "source": "engine",
+          "description": "Character class"
+        },
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "description": "Thematic NPC name"
+        },
+        {
+          "fieldName": "backstory",
+          "source": "ai",
+          "description": "Generated origin story"
+        },
+        {
+          "fieldName": "personality",
+          "source": "ai",
+          "description": "Traits and quirks"
+        },
+        {
+          "fieldName": "inventoryId",
+          "source": "engine",
+          "isEntity": true,
+          "linkedEntityType": "INVENTORY",
+          "description": "Reference to Inventory Entity"
+        }
+      ]
+    },
+    "ENEMY": {
+      "entityType": "ENEMY",
+      "fields": [
+        {
+          "fieldName": "ac",
+          "source": "engine",
+          "description": "Armor class"
+        },
+        {
+          "fieldName": "hp",
+          "source": "engine",
+          "description": "Max health"
+        },
+        {
+          "fieldName": "stats",
+          "source": "engine",
+          "description": "Combat stats"
+        },
+        {
+          "fieldName": "threatLevel",
+          "source": "engine",
+          "description": "Minion/Elite/Boss"
+        },
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "description": "Enemy name"
+        },
+        {
+          "fieldName": "abilities",
+          "source": "ai",
+          "description": "Thematic combat moves"
+        },
+        {
+          "fieldName": "inventoryId",
+          "source": "engine",
+          "isEntity": true,
+          "linkedEntityType": "INVENTORY",
+          "description": "Reference to Inventory Entity"
+        }
+      ]
+    },
+    "ITEM": {
+      "entityType": "ITEM",
+      "fields": [
+        {
+          "fieldName": "rarity",
+          "source": "engine",
+          "description": "Mechanical rarity tier"
+        },
+        {
+          "fieldName": "itemType",
+          "source": "engine",
+          "description": "Gem/Key/Tool/etc"
+        },
+        {
+          "fieldName": "weight",
+          "source": "engine",
+          "description": "Weight in lbs"
+        },
+        {
+          "fieldName": "cost",
+          "source": "engine",
+          "description": "Value in gp"
+        },
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "description": "Item name"
+        },
+        {
+          "fieldName": "description",
+          "source": "ai",
+          "description": "Flavor text"
+        }
+      ]
+    },
+    "WEAPON": {
+      "entityType": "WEAPON",
+      "fields": [
+        {
+          "fieldName": "rarity",
+          "source": "engine",
+          "description": "Mechanical rarity tier"
+        },
+        {
+          "fieldName": "weaponType",
+          "source": "engine",
+          "description": "Simple/Martial"
+        },
+        {
+          "fieldName": "damage",
+          "source": "engine",
+          "description": "Damage dice (e.g. 1d8)"
+        },
+        {
+          "fieldName": "damageType",
+          "source": "engine",
+          "isEntity": true,
+          "linkedEntityType": "DAMAGE_TYPE",
+          "description": "Slashing/Piercing/etc"
+        },
+        {
+          "fieldName": "properties",
+          "source": "engine",
+          "description": "Light/Finesse/Heavy"
+        },
+        {
+          "fieldName": "actions",
+          "source": "engine",
+          "aiAuthority": "SUGGEST_ENGINE",
+          "description": "Child Action Entities"
+        },
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "description": "Weapon name"
+        },
+        {
+          "fieldName": "description",
+          "source": "ai",
+          "description": "Flavor/Lore"
+        }
+      ]
+    },
+    "ARMOR": {
+      "entityType": "ARMOR",
+      "fields": [
+        {
+          "fieldName": "rarity",
+          "source": "engine",
+          "description": "Mechanical rarity tier"
+        },
+        {
+          "fieldName": "armorType",
+          "source": "engine",
+          "description": "Light/Medium/Heavy/Shield"
+        },
+        {
+          "fieldName": "ac",
+          "source": "engine",
+          "description": "Armor Class value"
+        },
+        {
+          "fieldName": "stealthDisadvantage",
+          "source": "engine",
+          "description": "True/False"
+        },
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "description": "Armor name"
+        },
+        {
+          "fieldName": "description",
+          "source": "ai",
+          "description": "Visual description"
+        }
+      ]
+    },
+    "SPELL": {
+      "entityType": "SPELL",
+      "fields": [
+        {
+          "fieldName": "level",
+          "source": "engine",
+          "description": "Spell level"
+        },
+        {
+          "fieldName": "school",
+          "source": "engine",
+          "description": "Magic school"
+        },
+        {
+          "fieldName": "resourceCosts",
+          "source": "engine",
+          "description": "Slots or points"
+        },
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "description": "Spell name"
+        },
+        {
+          "fieldName": "description",
+          "source": "ai",
+          "description": "Thematic description"
+        }
+      ]
+    },
+    "LOCATION": {
+      "entityType": "LOCATION",
+      "fields": [
+        {
+          "fieldName": "dangerLevel",
+          "source": "engine",
+          "description": "Combat probability"
+        },
+        {
+          "fieldName": "difficultyRating",
+          "source": "engine",
+          "description": "Mechanical difficulty"
+        },
+        {
+          "fieldName": "sceneType",
+          "source": "engine",
+          "description": "Main path vs branch"
+        },
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "description": "Location name"
+        },
+        {
+          "fieldName": "features",
+          "source": "ai",
+          "description": "Atmospheric elements"
+        },
+        {
+          "fieldName": "goal",
+          "source": "ai",
+          "description": "Thematic objective"
+        }
+      ]
+    },
+    "QUEST": {
+      "entityType": "QUEST",
+      "fields": [
+        {
+          "fieldName": "difficulty",
+          "source": "engine",
+          "description": "Challenge tier"
+        },
+        {
+          "fieldName": "rewards",
+          "source": "engine",
+          "description": "Gold/XP/Items"
+        },
+        {
+          "fieldName": "objectives",
+          "source": "ai",
+          "description": "Thematic steps"
+        }
+      ]
+    },
+    "EFFECT": {
+      "entityType": "EFFECT",
+      "fields": [
+        {
+          "fieldName": "duration",
+          "source": "engine",
+          "description": "Turn duration"
+        },
+        {
+          "fieldName": "effectType",
+          "source": "engine",
+          "description": "Buff/Debuff/Condition"
+        },
+        {
+          "fieldName": "mechanicalEffect",
+          "source": "ai",
+          "description": "Technical implementation details"
+        }
+      ]
+    },
+    "PLAYER": {
+      "entityType": "PLAYER",
+      "fields": [
+        {
+          "fieldName": "stats",
+          "source": "engine",
+          "description": "Primary ability scores"
+        },
+        {
+          "fieldName": "hp",
+          "source": "engine",
+          "description": "HP calculation"
+        },
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "description": "Character name"
+        },
+        {
+          "fieldName": "backstory",
+          "source": "ai",
+          "description": "In-depth origin story"
+        },
+        {
+          "fieldName": "inventoryId",
+          "source": "engine",
+          "isEntity": true,
+          "linkedEntityType": "INVENTORY",
+          "description": "Reference to Inventory Entity"
+        }
+      ]
+    },
+    "AREA": {
+      "entityType": "AREA",
+      "fields": [
+        {
+          "fieldName": "isUnlocked",
+          "source": "engine",
+          "description": "Progression lock"
+        },
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "description": "Region name"
+        },
+        {
+          "fieldName": "theme",
+          "source": "ai",
+          "description": "Atmospheric theme"
+        }
+      ]
+    },
+    "SCENE_TEMPLATE": {
+      "entityType": "SCENE_TEMPLATE",
+      "fields": [
+        {
+          "fieldName": "difficultyRange",
+          "source": "engine",
+          "description": "Min/Max challenge"
+        },
+        {
+          "fieldName": "baseDescription",
+          "source": "ai",
+          "description": "Template layout fluff"
+        }
+      ]
+    },
+    "ACTION": {
+      "entityType": "ACTION",
+      "fields": [
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "aiAuthority": "FULL_AUTHORITY",
+          "description": "Action name"
+        },
+        {
+          "fieldName": "description",
+          "source": "ai",
+          "aiAuthority": "FULL_AUTHORITY",
+          "description": "Thematic description"
+        },
+        {
+          "fieldName": "level",
+          "source": "engine",
+          "aiAuthority": "SUGGEST_ENGINE",
+          "description": "Power Tier / Spell Level"
+        },
+        {
+          "fieldName": "targeting",
+          "source": "engine",
+          "aiAuthority": "SUGGEST_ENGINE",
+          "description": "Range and Scope"
+        },
+        {
+          "fieldName": "duration",
+          "source": "engine",
+          "aiAuthority": "SUGGEST_ENGINE",
+          "description": "Time spans"
+        },
+        {
+          "fieldName": "damageInstances",
+          "source": "engine",
+          "aiAuthority": "SUGGEST_ENGINE",
+          "description": "Damage formulas"
+        },
+        {
+          "fieldName": "damageType",
+          "source": "engine",
+          "isEntity": true,
+          "linkedEntityType": "DAMAGE_TYPE",
+          "description": "Type of damage dealt"
+        },
+        {
+          "fieldName": "resourceCosts",
+          "source": "engine",
+          "aiAuthority": "SUGGEST_ENGINE",
+          "description": "Action/Bonus Action cost"
+        }
+      ]
+    },
+    "DAMAGE_TYPE": {
+      "entityType": "DAMAGE_TYPE",
+      "fields": [
+        {
+          "fieldName": "name",
+          "source": "ai",
+          "description": "Damage type name"
+        },
+        {
+          "fieldName": "isElemental",
+          "source": "engine",
+          "description": "Elemental vs Physical"
+        },
+        {
+          "fieldName": "resistanceMultiplier",
+          "source": "engine",
+          "description": "Standard resistance mod"
+        },
+        {
+          "fieldName": "description",
+          "source": "ai",
+          "description": "Flavor description"
+        }
+      ]
+    },
+    "INVENTORY": {
+      "entityType": "INVENTORY",
+      "fields": [
+        {
+          "fieldName": "capacity",
+          "source": "engine",
+          "description": "Max weight/slots"
+        },
+        {
+          "fieldName": "currentWeight",
+          "source": "engine",
+          "description": "Current load"
+        },
+        {
+          "fieldName": "items",
+          "source": "engine",
+          "description": "List of Item IDs"
+        }
+      ]
+    }
+  }
+}

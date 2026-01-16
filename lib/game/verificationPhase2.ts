@@ -87,6 +87,7 @@ function createPhase2MockState(): GameState {
     memories: [],
     narrativeAnchors: [],
     turnCount: 0,
+    timeOfDay: "Morning",
     sceneLocks: {}
   };
 }

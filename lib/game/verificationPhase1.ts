@@ -2,8 +2,7 @@ import { GameState } from "@/lib/types/game";
 import { WorldEntity, PlayerData, EnemyData, LocationData } from "@/lib/types/entity";
 import { applyAISignals } from "@/lib/game/entityHelpers";
 import { AIChatSignals } from "@/lib/types/ai";
-import { generateValidatedNarration } from "@/lib/llm/narratorService";
-import { orchestrator } from "@/lib/llm/orchestrator";
+import { generateValidatedNarration, narratorDeps } from "@/lib/llm/narratorService";
 
 export interface TestResult {
   id: string;
@@ -99,6 +98,7 @@ function createMockState(): GameState {
     memories: [],
     narrativeAnchors: [],
     turnCount: 0,
+    timeOfDay: "Morning",
     sceneLocks: {}
   };
 }
@@ -145,19 +145,28 @@ export async function runVerificationPhase1(): Promise<TestResult[]> {
   });
 
   // Test 1.3: Malformed Signal -> Retry Logic
-  // We need to mock the orchestrator for this.
-  // We'll temporarily override orchestrator.generateNarration
-  const originalGenerate = orchestrator.generateNarration;
+  // We mock callOllama via narratorDeps
+  const originalCall = narratorDeps.callOllama;
   
   let callCount = 0;
-  orchestrator.generateNarration = async (prompt: string) => {
+  narratorDeps.callOllama = async (opts) => {
     callCount++;
     if (callCount === 1) {
       // Return invalid signal (missing schemaVersion)
-      return "I attack! __SIGNALS__ { \"createEntities\": [] }";
+      return {
+        text: "I attack! __SIGNALS__ { \"createEntities\": [] }",
+        model: "mock-model",
+        tokensUsed: 10,
+        durationMs: 100
+      };
     }
     // Return valid signal on second call
-    return "I attack again! __SIGNALS__ { \"schemaVersion\": 1 }";
+    return {
+      text: "I attack again! __SIGNALS__ { \"schemaVersion\": 1 }",
+      model: "mock-model",
+      tokensUsed: 10,
+      durationMs: 100
+    };
   };
 
   const narrationResult = await generateValidatedNarration("verif-1", state, MOCK_PLAYER_ID);
@@ -171,10 +180,19 @@ export async function runVerificationPhase1(): Promise<TestResult[]> {
   });
 
   // Test 1.4: Signal Retry Exhausted -> Pause Failure
+  // Also mock logSignalFailure to avoid DB writes
+  const originalLog = narratorDeps.logSignalFailure;
+  narratorDeps.logSignalFailure = async () => {}; // No-op
+
   callCount = 0;
-  orchestrator.generateNarration = async (prompt: string) => {
+  narratorDeps.callOllama = async (opts) => {
     callCount++;
-    return "Still broken! __SIGNALS__ { \"schemaVersion\": 999 }"; // Invalid version
+    return {
+      text: "Still broken! __SIGNALS__ { \"schemaVersion\": 999 }", // Invalid version
+      model: "mock-model",
+      tokensUsed: 10,
+      durationMs: 100
+    };
   };
 
   const narrationResult2 = await generateValidatedNarration("verif-1", state, MOCK_PLAYER_ID);
@@ -187,8 +205,9 @@ export async function runVerificationPhase1(): Promise<TestResult[]> {
     success: success4
   });
 
-  // Restore original orchestrator
-  orchestrator.generateNarration = originalGenerate;
+  // Restore original caller
+  narratorDeps.callOllama = originalCall;
+  narratorDeps.logSignalFailure = originalLog;
 
   return results;
 }

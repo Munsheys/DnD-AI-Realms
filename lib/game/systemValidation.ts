@@ -29,7 +29,10 @@ export async function runSystemValidation() {
 function testEngineAuthority(log: (msg: string) => void): boolean {
   log("Step 1: Testing Engine Authority (applyAISignals)...");
   
-  const initialState: GameState = createMockState();
+  const initialState: GameState = createMockGameState();
+  const initialPlayer = initialState.entities["player-1"] as WorldEntity;
+  const initialPlayerData = initialPlayer.data as any;
+
   const hostileSignals: AIChatSignals = {
     schemaVersion: 1,
     modifyEntities: [
@@ -38,8 +41,8 @@ function testEngineAuthority(log: (msg: string) => void): boolean {
         changes: {
           data: {
             hp: 999, // Unauthorized
-            stats: { strength: 30 } // Unauthorized
-          }
+            stats: { ...initialPlayerData.stats, strength: 30 } // Unauthorized mutation attempt
+          } as any
         }
       }
     ]
@@ -59,7 +62,7 @@ function testEngineAuthority(log: (msg: string) => void): boolean {
 function testMemoryStress(log: (msg: string) => void): boolean {
   log("Step 2: Testing Memory Stability (Budget & Priority)...");
   
-  const state = createMockState();
+  const state = createMockGameState();
   // Inject 100 soft memories
   for (let i = 0; i < 100; i++) {
     state.memories.push({
@@ -108,7 +111,7 @@ function testMemoryStress(log: (msg: string) => void): boolean {
 function testConcurrency(log: (msg: string) => void): boolean {
   log("Step 3: Testing Concurrency (Scene Locks)...");
   
-  const state = createMockState();
+  const state = createMockGameState();
   const sceneId = "loc-1";
   state.sceneLocks = {
     [sceneId]: { isLocked: true, queue: [{ userId: "user-2", action: "Action 2", timestamp: Date.now() }] }
@@ -124,7 +127,12 @@ function testConcurrency(log: (msg: string) => void): boolean {
   return isLocked && queueLength > 0;
 }
 
-function createMockState(): GameState {
+// Rename internal usages to match export
+const createMockState = createMockGameState;
+
+// ...
+
+export function createMockGameState(): GameState {
   return {
     campaignId: "test-campaign",
     sessionId: "test-session",
@@ -133,6 +141,7 @@ function createMockState(): GameState {
     turnOrder: ["player-1"],
     activeCharacterId: "player-1",
     scene: { location: "loc-1", description: "Test Loc" },
+    narrativeAnchors: [], // Added missing field
     entities: {
       "player-1": {
         id: "player-1",
@@ -143,8 +152,23 @@ function createMockState(): GameState {
           hp: 20,
           maxHp: 20,
           stats: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
-          userId: "user-1"
+          userId: "user-1",
+          race: "Human",
+          class: "Fighter",
+          level: 1,
+          experience: 0,
+          alignment: "Neutral Good",
+          background: "Soldier",
+          inventory: [],
+          equippedIds: [],
+          knownSpellIds: [],
+          activeEffects: [],
+          gold: 10,
+          appearance: "Generic Hero",
+          personality: "Brave",
+          backstory: "A test subject."
         } as any,
+
         status: "active",
         createdAt: Date.now(),
         lastModified: Date.now(),
@@ -174,6 +198,7 @@ function createMockState(): GameState {
     activeCombats: {},
     campaignSeed: { theme: "Fantasy", worldTension: 5, worldEvents: [], questFlags: {}, majorNPCs: [], pvpEnabled: false },
     turnCount: 1,
+    timeOfDay: "Morning",
     pendingRolls: [],
     worldFlags: {},
     pendingActions: {},

@@ -1,0 +1,59 @@
+[
+  {
+    "id": "human",
+    "name": "Human",
+    "size": "medium",
+    "speed": 30,
+    "abilityScoreIncrease": {
+      "strength": 1,
+      "dexterity": 1,
+      "constitution": 1,
+      "intelligence": 1,
+      "wisdom": 1,
+      "charisma": 1
+    },
+    "traits": ["Versatile"],
+    "languages": ["Common", "one extra language"],
+    "origin": "core",
+    "aiVisibility": { "allowed": true, "services": ["entityPopulator", "ruleInterpreter"] }
+  },
+  {
+    "id": "elf",
+    "name": "Elf",
+    "size": "medium",
+    "speed": 30,
+    "abilityScoreIncrease": {
+      "dexterity": 2
+    },
+    "traits": ["Darkvision", "Keen Senses", "Fey Ancestry", "Trance"],
+    "languages": ["Common", "Elvish"],
+    "origin": "core",
+    "aiVisibility": { "allowed": true, "services": ["entityPopulator", "ruleInterpreter"] }
+  },
+  {
+    "id": "dwarf",
+    "name": "Dwarf",
+    "size": "medium",
+    "speed": 25,
+    "abilityScoreIncrease": {
+      "constitution": 2
+    },
+    "traits": ["Darkvision", "Dwarven Resilience", "Stonecunning"],
+    "languages": ["Common", "Dwarvish"],
+    "origin": "core",
+    "aiVisibility": { "allowed": true, "services": ["entityPopulator", "ruleInterpreter"] }
+  },
+  {
+    "id": "halfling",
+    "name": "Halfling",
+    "size": "small",
+    "speed": 25,
+    "abilityScoreIncrease": {
+      "dexterity": 2
+    },
+    "traits": ["Lucky", "Brave", "Halfling Nimbleness"],
+    "languages": ["Common", "Halfling"],
+    "origin": "core",
+    "aiVisibility": { "allowed": true, "services": ["entityPopulator", "ruleInterpreter"] }
+  }
+]

@@ -147,6 +147,7 @@ export function createStateMachine(
     memories: [],
     narrativeAnchors: [],
     turnCount: 0,
+    timeOfDay: "Morning",
     sceneLocks: {},
   };
 

@@ -26,30 +26,24 @@ export class LLMOrchestrator {
 
   /**
    * Generates a streaming response for the campaign narration.
+   * NOTE: Streaming disabled in Phase 9 (Ollama raw REST mode).
    */
   async streamNarration(prompt: string) {
-    const model = this.getModel();
-    
-    return streamText({
-      model,
-      prompt,
-      temperature: 0.7,
-    });
+    // For now, fall back to non-streaming or throw
+    throw new Error("Streaming not supported in Phase 9 Ollama migration yet.");
   }
 
   /**
-   * Non-streaming call, useful for retries or internal validations.
+   * Non-streaming call.
+   * Redirects to unified Ollama client.
    */
   async generateNarration(prompt: string) {
-    const model = this.getModel();
-
-    const { text } = await generateText({
-      model,
-      prompt,
-      temperature: 0.2, // Lower temperature for more deterministic signals during retry
+    const { callOllama } = await import("./ollamaClient");
+    // Default to world narrator model if accessed via legacy orchestrator
+    return callOllama({
+      model: "llama3.1:8b",
+      prompt
     });
-
-    return text;
   }
 }
 

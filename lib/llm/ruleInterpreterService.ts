@@ -1,0 +1,118 @@
+import { callOllama } from "./ollamaClient";
+import { MODEL_MAP } from "./modelMap";
+
+import { WorldEntity } from "@/lib/types/entity";
+
+export interface RuleInterpreterInput {
+  actor: WorldEntity;
+  content: string;
+  context?: string;
+}
+
+export interface RuleInterpretation {
+  decision: "AUTO_ALLOW" | "REQUIRE_ROLL" | "PROPOSE_ENTITY" | "DENY";
+  reason: string;
+  rollType?: string;
+  dc?: number;
+}
+
+// Helper to compile prompt (Restored)
+function compileRuleInterpreterPrompt(gameState: any, input: RuleInterpreterInput): string {
+  const actorName = input.actor.name;
+  return `
+    Analyze the following player action for D&D 5e rules compliance.
+    Actor: ${actorName}
+    Action: "${input.content}"
+    Context: ${input.context || "None"}
+    
+    Determine:
+    1. Is this a feasible action?
+    2. Does it require a roll? (Attack, Skill Check, Save)
+    3. Is it proposing a new entity? (e.g. "I look for a sword")
+    
+    Respond in JSON:
+    {
+      "decision": "AUTO_ALLOW" | "REQUIRE_ROLL" | "PROPOSE_ENTITY" | "DENY",
+      "reason": "Brief explanation",
+      "rollType": "Ability (Skill)" (if decision is REQUIRE_ROLL),
+      "dc": number (if decision is REQUIRE_ROLL)
+    }
+  `;
+}
+
+
+// Update return type
+export interface RuleInterpretationResult {
+  interpretation: RuleInterpretation;
+  debug: {
+    model: string;
+    tokens: number;
+    durationMs: number;
+  };
+}
+
+export async function interpretRules(gameState: any, input: RuleInterpreterInput): Promise<RuleInterpretationResult> {
+  const prompt = compileRuleInterpreterPrompt(gameState, input);
+  
+  try {
+    const response = await callOllama({
+      model: MODEL_MAP.ruleInterpreter,
+      prompt,
+      system: "You are a D&D 5e Rule Interpreter. Classify actions into engine-readable JSON decisions."
+    });
+    
+    const jsonMatch = response.text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      throw new Error("No JSON found in Rule Interpreter response");
+    }
+
+    const interpretation: RuleInterpretation = JSON.parse(jsonMatch[0]); // TODO: Validate with schema
+    
+    // Validate response
+    if (!["AUTO_ALLOW", "REQUIRE_ROLL", "PROPOSE_ENTITY", "DENY"].includes(interpretation.decision)) {
+      throw new Error(`Invalid decision: ${interpretation.decision}`);
+    }
+    
+    if (interpretation.decision === "REQUIRE_ROLL") {
+      if (!interpretation.rollType || !interpretation.dc) {
+        throw new Error("REQUIRE_ROLL must specify rollType and dc");
+      }
+    }
+    
+    console.log(`[RULE_INTERPRETER] Decision: ${interpretation.decision} - ${interpretation.reason}`);
+    
+    return {
+      interpretation,
+      debug: {
+        model: response.model,
+        tokens: response.tokensUsed,
+        durationMs: response.durationMs
+      }
+    };
+    
+  } catch (error: any) {
+    console.error("[RULE_INTERPRETER] Error:", error.message);
+    // Fallback to safe default
+    return {
+      interpretation: {
+        decision: "DENY",
+        reason: `Rule interpretation failed: ${error.message}`,
+        rollType: undefined,
+        dc: undefined
+      } as RuleInterpretation,
+      debug: {
+        model: "error",
+        tokens: 0,
+        durationMs: 0
+      }
+    };
+  }
+}
+
+/**
+ * CRITICAL INVARIANT:
+ * This AI receives NO live world state
+ * It may only reference the Common Reference DB
+ * It cannot narrate outcomes
+ * It can only classify actions into engine-readable decisions
+ */

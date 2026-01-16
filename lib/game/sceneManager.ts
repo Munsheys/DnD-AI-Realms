@@ -418,7 +418,8 @@ export function processPlayerAction(
         round: 1,
         enemyIds: [], // To be populated by orchestration
         turnOrder: [characterId], // Initial turn order (simple)
-        activeCharacterId: characterId
+        activeCharacterId: characterId,
+        turnCount: 1,
       };
     }
   }

@@ -30,6 +30,7 @@ function createMockState(memories: Memory[]): GameState {
     memories,
     narrativeAnchors: [],
     turnCount: 0,
+    timeOfDay: "Morning",
     sceneLocks: {}
   };
 }

@@ -105,6 +105,7 @@ function createPhase4MockState(): GameState {
     memories: [],
     narrativeAnchors: [],
     turnCount: 0,
+    timeOfDay: "Morning",
     sceneLocks: {}
   };
 }
@@ -134,6 +135,35 @@ function generateStateChecksum(state: GameState): string {
 
 export async function runVerificationPhase4(): Promise<TestResult[]> {
   const results: TestResult[] = [];
+
+  // MOCK DB
+  const mockDb: Record<string, any> = {};
+  
+  // Games Mock
+  const { gamesDeps } = await import("@/lib/db/games");
+  const originalGamesDoc = gamesDeps.doc;
+  const originalGamesSet = gamesDeps.setDoc;
+  const originalGamesGet = gamesDeps.getDoc;
+  
+  gamesDeps.doc = ((_db: any, coll: string, id: string) => `${coll}/${id}`) as any;
+  gamesDeps.setDoc = (async (ref: any, data: any) => { mockDb[ref] = data; }) as any;
+  gamesDeps.getDoc = (async (ref: any) => ({
+    exists: () => !!mockDb[ref],
+    data: () => mockDb[ref]
+  })) as any;
+
+  // SaveManager Mock
+  const { saveManagerDeps } = await import("@/lib/db/saveManager");
+  const originalSaveDoc = saveManagerDeps.doc;
+  const originalSaveSet = saveManagerDeps.setDoc;
+  const originalSaveGet = saveManagerDeps.getDoc;
+
+  saveManagerDeps.doc = ((_db: any, coll: string, id: string) => `${coll}/${id}`) as any;
+  saveManagerDeps.setDoc = (async (ref: any, data: any) => { mockDb[ref] = data; }) as any;
+  saveManagerDeps.getDoc = (async (ref: any) => ({
+    exists: () => !!mockDb[ref],
+    data: () => mockDb[ref]
+  })) as any;
 
   // Test 4.1: Save → Reload → State Integrity
   const originalState = createPhase4MockState();
@@ -236,6 +266,15 @@ export async function runVerificationPhase4(): Promise<TestResult[]> {
     observed: `Phase: ${phaseUnchanged ? "Unchanged" : "Changed"}, Events: ${eventsUnchanged ? "Unchanged" : "Changed"}`,
     success: phaseUnchanged && eventsUnchanged
   });
+
+  // RESTORE ORIGINAL DEPS
+  gamesDeps.doc = originalGamesDoc;
+  gamesDeps.setDoc = originalGamesSet;
+  gamesDeps.getDoc = originalGamesGet;
+
+  saveManagerDeps.doc = originalSaveDoc;
+  saveManagerDeps.setDoc = originalSaveSet;
+  saveManagerDeps.getDoc = originalSaveGet;
 
   return results;
 }

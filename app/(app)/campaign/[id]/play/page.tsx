@@ -22,6 +22,10 @@ export default function GamePage({
   const { id: campaignId } = use(params);
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [loading, setLoading] = useState(true);
+  
+  // Processing State
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [elapsedTime, setElapsedTime] = useState(0);
 
   // Mock current user - in reality this comes from auth
   // We grab the first player in turn order for simulation
@@ -29,6 +33,9 @@ export default function GamePage({
 
   useEffect(() => {
     const fetchState = async () => {
+      // Don't poll while processing an action to avoid state jitter
+      if (isProcessing) return;
+      
       const state = await getGameStateAction(campaignId);
       setGameState(state);
       setLoading(false);
@@ -38,7 +45,21 @@ export default function GamePage({
     // Poll for updates
     const interval = setInterval(fetchState, 3000);
     return () => clearInterval(interval);
-  }, [campaignId]);
+  }, [campaignId, isProcessing]);
+
+  // Timer Effect
+  useEffect(() => {
+    let timer: NodeJS.Timeout;
+    if (isProcessing) {
+      const startTime = Date.now();
+      timer = setInterval(() => {
+        setElapsedTime((Date.now() - startTime) / 1000);
+      }, 100);
+    } else {
+      setElapsedTime(0);
+    }
+    return () => clearInterval(timer);
+  }, [isProcessing]);
 
   if (loading)
     return (
@@ -56,13 +77,13 @@ export default function GamePage({
   const currentEntity = gameState.entities[currentUserCharacterId];
   if (!currentEntity) return <div>Character Error</div>;
 
-  const currentPlayer = entityToCharacter(currentEntity);
+  const currentPlayer = entityToCharacter(currentEntity, gameState);
 
   // Extract entities & Convert for UI
   const characters = gameState.turnOrder
     .map((id) => gameState.entities[id])
     .filter(Boolean)
-    .map((e) => entityToCharacter(e));
+    .map((e) => entityToCharacter(e, gameState));
 
   const inventory = (currentPlayer.inventoryIds
     ?.map((id) => gameState.entities[id])
@@ -84,6 +105,61 @@ export default function GamePage({
       }
     } catch (err) {
       console.error("Failed to travel:", err);
+    }
+  };
+
+  const handleAction = async (actionText: string) => {
+    if (isProcessing) return;
+    setIsProcessing(true);
+    
+    // Optimistic UI: Add user message immediately
+    const tempMsg = {
+        id: "temp-user",
+        role: "user" as const,
+        content: actionText,
+        timestamp: Date.now()
+    };
+    
+    // We can't easily mutate the message list here without state for it, 
+    // but the NarrativeDisplay takes props. let's assume valid state updates later.
+    
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: actionText, characterId: currentUserCharacterId }],
+          campaignId,
+          characterId: currentUserCharacterId,
+        }),
+      });
+
+      if (!response.body) throw new Error("No response body");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let done = false;
+      let buffer = "";
+
+      while (!done) {
+        const { value, done: doneReading } = await reader.read();
+        done = doneReading;
+        const chunkValue = decoder.decode(value, { stream: true });
+        buffer += chunkValue;
+        
+        // In a real implementation we would stream the text to NarrativeDisplay here
+        // For now, we wait for completion or signals
+      }
+      
+      // Force refresh state after action matches
+      const state = await getGameStateAction(campaignId);
+      setGameState(state);
+
+    } catch (error) {
+      console.error("Action error:", error);
+      alert("Failed to process action. See console.");
+    } finally {
+      setIsProcessing(false);
     }
   };
 
@@ -124,14 +200,20 @@ export default function GamePage({
                   timestamp: Date.now(),
                 })
               ),
+              ...(isProcessing ? [{
+                 id: "processing",
+                 role: "system" as const,
+                 content: `Thinking... (${elapsedTime.toFixed(1)}s)`,
+                 timestamp: Date.now()
+              }] : []),
               {
                 id: "2",
-                role: "assistant",
+                role: "assistant", // Using assistant for generic prompt
                 content: "What would you like to do?",
                 timestamp: Date.now(),
               },
             ]}
-            isTyping={false}
+            isTyping={isProcessing}
           />
         </div>
 
@@ -139,14 +221,20 @@ export default function GamePage({
         <div className="absolute bottom-0 left-0 right-0 flex flex-col pointer-events-none z-40">
           {/* Action Area */}
           <div className="p-4 bg-gradient-to-t from-slate-950 via-slate-950 to-transparent pointer-events-auto">
+             {/* Timer Banner */}
+             {isProcessing && (
+                <div className="text-center mb-2 text-indigo-400 font-mono text-sm animate-pulse">
+                   Processing Action... {elapsedTime.toFixed(1)}s
+                </div>
+             )}
             <div className="max-w-4xl mx-auto flex gap-4 items-end">
               <div className="flex-1">
                 <ActionPanel
                   phase={gameState.phase}
                   choices={["Look around", "Check inventory", "Move forward"]}
-                  onActionSubmit={(txt) => console.log(txt)}
+                  onActionSubmit={handleAction}
                   isMyTurn={
-                    currentUserCharacterId === gameState.activeCharacterId
+                    currentUserCharacterId === gameState.activeCharacterId && !isProcessing
                   }
                   inputValue=""
                   onInputChange={() => {}}

@@ -3,11 +3,23 @@ import { compilePrompt, EngineDirective } from "@/lib/game/promptEngine";
 import { orchestrator } from "./orchestrator";
 import { AIChatSignals, validateSignals, SUPPORTED_SCHEMA_VERSION } from "@/lib/types/ai"; 
 import { logSignalFailure } from "@/lib/db/logManager";
+import { MODEL_MAP } from "@/lib/llm/modelMap";
+import { callOllama } from "@/lib/llm/ollamaClient";
+
+export const narratorDeps = {
+  callOllama,
+  logSignalFailure
+};
 
 export interface NarrationResult {
   text: string;
   signals: AIChatSignals;
   error?: "SIGNAL_RETRY_EXHAUSTED" | "INTERNAL_ERROR";
+  debug?: {
+    model: string;
+    tokens: number;
+    durationMs: number;
+  };
 }
 
 /**
@@ -38,7 +50,17 @@ export async function generateValidatedNarration(
   }
 
   try {
-    const fullResponse = await orchestrator.generateNarration(prompt);
+    // 4.6+ Narration Mode: Describe outcomes after the engine has locked them.
+    const systemPrompt = "You are a Dungeon Master narrator. Describe the outcome of the action.";
+    const selectedModel = MODEL_MAP.worldNarrator;
+
+    const llmResult = await narratorDeps.callOllama({
+      model: selectedModel,
+      prompt,
+      system: systemPrompt
+    });
+    
+    const fullResponse = llmResult.text;
     
     // Extract signals
     const signalMatch = fullResponse.split("__SIGNALS__");
@@ -66,14 +88,14 @@ export async function generateValidatedNarration(
       console.warn(`[NARRATOR] Signal validation failed. Errors: ${validation.errors.join(", ")}`);
       if (!isRetry) {
         return generateValidatedNarration(
-          campaignId, 
-          state, 
-          actorId, 
-          { type: "SYSTEM_NOTE", reason: `Your previous signals were invalid. Errors: ${validation.errors.join(", ")}. Please fix them.` }, 
+          campaignId,
+          state,
+          actorId,
+          { type: "SYSTEM_NOTE", reason: `Your previous signals were invalid. Errors: ${validation.errors.join(", ")}. Please fix them.` },
           true
         );
       } else {
-        await logSignalFailure({
+        await narratorDeps.logSignalFailure({
           campaignId,
           schemaVersion: signals.schemaVersion || 0,
           errorType: "RETRY_EXHAUSTED",
@@ -86,9 +108,22 @@ export async function generateValidatedNarration(
       }
     }
 
-    return { text: narrationText, signals };
-  } catch (error) {
+    return { 
+      text: narrationText, 
+      signals,
+      debug: {
+        model: llmResult.model,
+        tokens: llmResult.tokensUsed,
+        durationMs: llmResult.durationMs
+      }
+    };
+  } catch (error: any) {
     console.error("[NARRATOR] Error generating narration:", error);
-    return { text: "The weaves of fate are tangled. (Internal Error)", signals: { schemaVersion: 1 }, error: "INTERNAL_ERROR" };
+    // Return specific error for debugging
+    return {
+      text: `The weaves of fate are tangled. (Internal Error: ${error.message})`,
+      signals: { schemaVersion: 1 },
+      error: "INTERNAL_ERROR"
+    };
   }
 }

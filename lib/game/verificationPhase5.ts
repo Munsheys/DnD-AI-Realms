@@ -70,6 +70,7 @@ function createPhase5MockState(): GameState {
     memories: [],
     narrativeAnchors: [],
     turnCount: 0,
+    timeOfDay: "Morning",
     sceneLocks: {}
   };
 }
@@ -85,7 +86,8 @@ export async function runVerificationPhase5(): Promise<TestResult[]> {
     createMemories: [{
       name: "Personal Resolve",
       description: "I swear to avenge my fallen kin.",
-      scope: "player"
+      scope: "player",
+      reason: "Character backstory motivation"
     }]
   };
   state = applyAISignals(state, signal51);
@@ -108,7 +110,8 @@ export async function runVerificationPhase5(): Promise<TestResult[]> {
     createMemories: [{
       name: "The Creaking Gate",
       description: "We heard a loud noise behind us.",
-      scope: "scene"
+      scope: "scene",
+      reason: "Environmental observation"
     }]
   };
   state = applyAISignals(state, signal52);
@@ -153,24 +156,26 @@ export async function runVerificationPhase5(): Promise<TestResult[]> {
     success: success54
   });
 
-  // Test 5.5: Global Validation (REJECTED)
+  // Test 5.5: Validate Global Canon constraints (Should be Downgraded, not Rejected)
   const signal55: AIChatSignals = {
     schemaVersion: 1,
     createMemories: [{
       name: "The Hidden Truth",
       description: "The King is actually a lich.", // No basis in state
-      scope: "global"
+      scope: "global",
+      reason: "Hallucination test"
     }]
   };
   state = applyAISignals(state, signal55);
-  const success55 = !state.memories.find(m => m.name === "The Hidden Truth");
+  const mem55 = state.memories.find(m => m.name === "The Hidden Truth");
+  const success55 = !!mem55 && mem55.canon === "soft";
   console.log(`[VERIF-P5] Test 5.5: ${success55 ? "PASS" : "FAIL"}`);
   
   results.push({
     id: "5.5",
-    name: "Global Validation (Rejected)",
-    expected: "Rejected (No basis in state)",
-    observed: `Accepted: ${!success55}`,
+    name: "Global Validation (Downgrade)",
+    expected: "Downgraded to Soft (No basis in state)",
+    observed: `Accepted: ${!!mem55}, Canon: ${mem55?.canon}`,
     success: success55
   });
 
@@ -180,7 +185,8 @@ export async function runVerificationPhase5(): Promise<TestResult[]> {
     createMemories: [{
       name: "The Dragon's End",
       description: "Because the dragon_slain flag is set, we are safe.", // Mentions dragon_slain
-      scope: "global"
+      scope: "global",
+      reason: "World state deduction"
     }]
   };
   state = applyAISignals(state, signal56);
@@ -219,8 +225,8 @@ export async function runVerificationPhase5(): Promise<TestResult[]> {
   const signal58: AIChatSignals = {
     schemaVersion: 1,
     createMemories: [
-      { name: "Cap 1", description: "Test 1", scope: "player" },
-      { name: "Cap 2", description: "Test 2", scope: "player" }
+      { name: "Cap 1", description: "Test 1", scope: "player", reason: "Test overflow 1" },
+      { name: "Cap 2", description: "Test 2", scope: "player", reason: "Test overflow 2" }
     ]
   };
   const initialCount = state.memories.length;

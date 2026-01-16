@@ -10,7 +10,8 @@ export interface EngineDirective {
   payload?: any;
 }
 
-const promptCache: Record<string, string> = {};
+const MAX_PROMPT_CACHE_SIZE = 500;
+const promptCache = new Map<string, string>();
 export const MEMORY_READ_BUDGET = 2000; // Hard character limit for establishing context via memories
 
 function generateStateHash(state: GameState, actorId: string, sceneId: string): string {
@@ -42,9 +43,10 @@ export function compilePrompt(
   const currentSceneId = state.playerPositions[userId] || state.scene.location;
 
   const cacheKey = generateStateHash(state, actorId, currentSceneId) + (engineDirective ? `|${engineDirective.type}|${engineDirective.reason}` : "");
-  if (promptCache[cacheKey]) {
+  const cached = promptCache.get(cacheKey);
+  if (cached) {
     // console.log(`[ENGINE] Prompt Cache Hit for ${actorId}`);
-    return promptCache[cacheKey];
+    return cached;
   }
 
   // 1. ENGINE DIRECTIVES (Mechanical Truth)
@@ -251,7 +253,11 @@ ${historyInfo}
 The player ${actor?.name || "The Hero"} attempts: 
 `;
 
-  // Cache and return
-  promptCache[cacheKey] = finalPrompt;
+  // Cache and return (LRU Eviction)
+  if (promptCache.size >= MAX_PROMPT_CACHE_SIZE) {
+    const firstKey = promptCache.keys().next().value;
+    if (firstKey) promptCache.delete(firstKey);
+  }
+  promptCache.set(cacheKey, finalPrompt);
   return finalPrompt;
 }
