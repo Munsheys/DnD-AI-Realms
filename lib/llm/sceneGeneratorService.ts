@@ -23,6 +23,8 @@ export interface SceneGenerationResult {
     tokens: number;
     durationMs: number;
     steps: AIFlowStep[];
+    system?: string;
+    prompt?: string;
   };
 }
 
@@ -86,7 +88,9 @@ export async function generateSceneDraft(input: SceneGeneratorInput): Promise<Sc
         model: response.model,
         tokens: response.tokensUsed,
         durationMs: response.durationMs,
-        steps: [step]
+        steps: [step],
+        system: "You are a World Generator. Generate valid JSON scene drafts.",
+        prompt: prompt
       }
     };
     

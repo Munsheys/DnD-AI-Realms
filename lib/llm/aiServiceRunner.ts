@@ -34,10 +34,7 @@ export async function runAIServiceAdapter(
       });
       return { 
           intent: intentResult,
-          _debug: { 
-              prompt: options?.promptOverride, // If we had a way to get it without calling
-              service: id 
-          }
+          _debug: intentResult._debug 
       };
 
     case "rule-interpreter":
@@ -62,7 +59,8 @@ export async function runAIServiceAdapter(
           theme: gameState.campaignSeed.theme
       });
       return { 
-          sceneDraft: sceneDraftResult.sceneDraft 
+          sceneDraft: sceneDraftResult.sceneDraft,
+          _debug: sceneDraftResult.debug
       };
 
     case "entity-populator":
@@ -89,7 +87,8 @@ export async function runAIServiceAdapter(
               entityType: populatorInput.entityType,
               entity: finalEntity,
               reason: entityResult.proposal.reason
-          }]
+          }],
+          _debug: entityResult.debug
       };
 
     case "world-narrator":
@@ -105,7 +104,8 @@ export async function runAIServiceAdapter(
       });
 
       return {
-          narration: narrationResult.narration.narration.resolution // Extract text
+          narration: narrationResult.narration.narration.resolution,
+          _debug: narrationResult.debug
       };
 
     default:

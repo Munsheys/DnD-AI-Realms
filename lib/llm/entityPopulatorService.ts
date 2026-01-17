@@ -69,6 +69,8 @@ export interface EntityPopulationResult {
     tokens: number;
     durationMs: number;
     steps: AIFlowStep[];
+    system?: string;
+    prompt?: string;
   };
 }
 
@@ -113,7 +115,9 @@ export async function populateEntity(input: EntityPopulatorInput): Promise<Entit
         model: response.model,
         tokens: response.tokensUsed,
         durationMs: response.durationMs,
-        steps: [step]
+        steps: [step],
+        system: "You are a Content Filler. Output valid JSON segments.",
+        prompt: prompt
       }
     };
     

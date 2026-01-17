@@ -14,6 +14,10 @@ export interface IntentClassifierOutput {
   reason: string;
   actionText: string;
   targetEntityId?: string;
+  _debug?: {
+    system: string;
+    prompt: string;
+  };
 }
 
 /**
@@ -70,7 +74,13 @@ export async function classifyIntent(input: IntentClassifierInput): Promise<Inte
     });
 
     const output: IntentClassifierOutput = JSON.parse(result.text);
-    return output;
+    return {
+      ...output,
+      _debug: {
+        system: systemPrompt,
+        prompt: prompt
+      }
+    };
   } catch (error: any) {
     console.error("[INTENT_CLASSIFIER] Error:", error.message);
     return {

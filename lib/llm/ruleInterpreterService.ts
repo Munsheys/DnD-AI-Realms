@@ -48,6 +48,8 @@ export interface RuleInterpretationResult {
     model: string;
     tokens: number;
     durationMs: number;
+    system?: string;
+    prompt?: string;
   };
 }
 
@@ -86,7 +88,9 @@ export async function interpretRules(gameState: any, input: RuleInterpreterInput
       debug: {
         model: response.model,
         tokens: response.tokensUsed,
-        durationMs: response.durationMs
+        durationMs: response.durationMs,
+        system: "You are a D&D 5e Rule Interpreter. Classify actions into engine-readable JSON decisions.",
+        prompt: prompt
       }
     };
     

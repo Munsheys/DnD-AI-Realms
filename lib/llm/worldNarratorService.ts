@@ -37,6 +37,8 @@ export interface WorldNarratorResult {
     model: string;
     tokens: number;
     durationMs: number;
+    system?: string;
+    prompt?: string;
   };
 }
 
@@ -69,7 +71,9 @@ export async function generateWorldNarration(gameState: any, input: WorldNarrati
       debug: {
         model: response.model,
         tokens: response.tokensUsed,
-        durationMs: response.durationMs
+        durationMs: response.durationMs,
+        system: "You are a World Narrator. Describe outcomes based only on engine directives.",
+        prompt: prompt
       }
     };
     
