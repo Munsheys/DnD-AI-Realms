@@ -178,7 +178,7 @@ export function transitionToScene(
           ...adjLoc,
           data: { ...adjLoc.data, dangerLevel: newDanger },
           lastModified: Date.now()
-        };
+        } as WorldEntity;
 
         // Level 2: Neighbors of neighbors (Decay)
         const decayAmount = propagationBase * 0.3; // Rapid decay
@@ -192,7 +192,7 @@ export function transitionToScene(
               ...subLoc,
               data: { ...subLoc.data, dangerLevel: subDanger },
               lastModified: Date.now()
-            };
+            } as WorldEntity;
           }
         });
       }
@@ -206,7 +206,7 @@ export function transitionToScene(
         dangerLevel: currentScene.data.startingDangerLevel
       },
       lastModified: Date.now()
-    };
+    } as WorldEntity;
   }
   
   // 3. Update the state
@@ -280,7 +280,7 @@ export function transitionToScene(
       ...newLocation,
       data: { ...newLocation.data, isDiscovered: true },
       lastModified: Date.now()
-    };
+    } as WorldEntity;
   }
 
   console.log(`[ENGINE] User ${userId} transitioned to ${newLocation.name} (Danger: ${newLocation.data.dangerLevel.toFixed(2)})`);
@@ -394,19 +394,34 @@ export function processPlayerAction(
           turnCounter: newTurnCounter
         },
         lastModified: Date.now()
-      }
+      } as WorldEntity    
     }
   };
 
-  // 3. Roll for combat
-  if (aiRequestedCombatCheck || riskFactor > 0) {
+  // 3. Combat Trigger Logic (Hybrid Deterministic/Probabilistic)
+  const isExplicitHostility = intent?.intent === "combat" && !intent.isFlavor;
+
+  if (isExplicitHostility) {
+    // A. DETERMINISTIC TRIGGER: Overt physical/magical hostility
+    combatTriggered = true;
+    checkResult = {
+        combatTriggered: true,
+        currentDangerLevel: newDangerLevel,
+        reason: "Active Hostility (Attack/Combat Action)"
+    };
+    console.log(`[ENGINE] Combat FORCED by Hostile Intent in ${currentScene.name}!`);
+  } 
+  else if (aiRequestedCombatCheck || riskFactor > 0) {
+    // B. PROBABILISTIC TRIGGER: Social aggression, failed stealth, or rising tension
     checkResult = checkCombatProbability(newDangerLevel);
     combatTriggered = checkResult.combatTriggered;
+    
     if (combatTriggered) {
-      console.log(`[ENGINE] Combat Triggered in ${currentScene.name}! (Danger: ${newDangerLevel.toFixed(2)})`);
+      console.log(`[ENGINE] Combat Triggered (Probability) in ${currentScene.name}! (Danger: ${newDangerLevel.toFixed(2)})`);
     }
+  }
 
-    if (combatTriggered) {
+  if (combatTriggered) {
       const characterId = Object.keys(state.entities).find(id => {
         const ent = state.entities[id];
         return ent.type === "player" && (ent.data as any).userId === userId;
@@ -421,7 +436,6 @@ export function processPlayerAction(
         activeCharacterId: characterId,
         turnCount: 1,
       };
-    }
   }
 
   // 5. Finalize turn and perform maintenance

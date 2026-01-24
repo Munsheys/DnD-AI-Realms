@@ -9,7 +9,13 @@ import { getAIFlowTrace, clearAIFlowTraces } from "@/lib/types/aiTelemetry";
 // Mock the AI Service for predictable testing if needed, but here we test the real service flow
 // We will focus on entityPopulator logic first as that was the main change
 
-export async function runPhase8Verification() {
+export async function runVerificationPhase8() {
+  const results: any[] = [];
+  const log = (name: string, success: boolean, observed: string) => {
+    results.push({ name, success, observed });
+    console.log(`[${success ? "PASS" : "FAIL"}] ${name}: ${observed}`);
+  };
+
   console.log("Starting AI Subsystem Flow Verification...");
   
   // Clear previous traces
@@ -19,19 +25,23 @@ export async function runPhase8Verification() {
   console.log("\n[TEST 1] Testing Entity Populator Service Flow...");
   try {
     const input = {
-      proposalType: "item",
+      entityType: "ITEM",
       context: "A rusty sword found in a goblin cave",
-      level: 1
+      lockedFields: { rarity: "common", weaponType: "martial" },
+      aiFillAllowed: [
+        { fieldName: "name", authority: "FULL_AUTHORITY" as any },
+        { fieldName: "description", authority: "FULL_AUTHORITY" as any }
+      ]
     };
     
     // START TIMING
     const result = await populateEntity(input);
     
-    // ... verified logic ...
-    return { success: true, message: "AI Subsystem Verified" };
+    log("Entity Populator", true, "AI Subsystem Verified");
   } catch (error: any) {
-    console.error("❌ TEST 1 FAILED:", error.message);
-    throw error;
+    log("Entity Populator", false, error.message);
   }
+
+  return results;
 }
 

@@ -11,6 +11,8 @@ interface ExecutionStep {
   status: "pending" | "running" | "success" | "error" | "skipped";
   durationMs?: number;
   startTime?: number;
+  output?: any;
+  debug?: any;
 }
 
 interface AIFlowCanvasProps {
@@ -19,6 +21,7 @@ interface AIFlowCanvasProps {
   isRunning: boolean;
   focusMode?: boolean;
   centerTrigger?: number;
+  onNodeClick?: (serviceId: AIServiceId | EngineSystemId, step?: ExecutionStep) => void;
 }
 
 // Layout constants
@@ -35,6 +38,13 @@ const EXTERNAL_CONSUMERS: Record<string, AIDataKey[]> = {
   "Entity Tracking": ["entitiesResolved"],
 };
 
+// Static "Foundation" Nodes
+const STATIC_INPUTS: Record<string, AIDataKey[]> = {
+  "Reference DB": ["referenceDB"],
+  "Player Profile": ["playerData"],
+  "World Seeds": ["campaignSeed"],
+};
+
 // Link coloring based on data type
 const DATA_TYPE_COLORS: Record<AIDataKey, string> = {
   playerInput: "#94a3b8", // Slate
@@ -48,9 +58,14 @@ const DATA_TYPE_COLORS: Record<AIDataKey, string> = {
   diceRoll: "#38bdf8", // Sky
   worldConfig: "#64748b", // Slate
   sceneMap: "#06b6d4", // Cyan
+  heartbeat: "#f43f5e", // Rose
+  gatekeeperDecision: "#fb923c", // Orange
+  playerData: "#facc15", // Yellow
+  referenceDB: "#34d399", // Emerald
+  campaignSeed: "#818cf8", // Indigo
 };
 
-export function AIFlowCanvas({ selectedServiceId, executionSteps, isRunning, focusMode = false, centerTrigger = 0 }: AIFlowCanvasProps) {
+export function AIFlowCanvas({ selectedServiceId, executionSteps, isRunning, focusMode = false, centerTrigger = 0, onNodeClick }: AIFlowCanvasProps) {
   const [now, setNow] = useState(Date.now());
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   const [hoveredLink, setHoveredLink] = useState<number | null>(null);
@@ -121,25 +136,46 @@ export function AIFlowCanvas({ selectedServiceId, executionSteps, isRunning, foc
 
   // 2. Node Positions
   const nodeLayout = useMemo(() => {
-    const layout: Record<string, { x: number; y: number; type: "service" | "consumer" | "input" }> = {};
-    layout["Player Input"] = { x: 50, y: 300, type: "input" };
-    layout["intent-classifier"] = { x: LAYER_WIDTH + 100, y: 300, type: "service" };
-
-    const logicServices: AIServiceId[] = ["rule-interpreter", "entity-populator", "scene-generator", "npc-roleplay"];
-    logicServices.forEach((id, i) => {
-      layout[id] = { x: LAYER_WIDTH * 2 + 150, y: 50 + i * (VERTICAL_GAP + 50), type: "service" };
+    const layout: Record<string, { x: number; y: number; type: "service" | "consumer" | "input" | "static" }> = {};
+    
+    // ROW -1: Foundation Data
+    Object.keys(STATIC_INPUTS).forEach((id, i) => {
+      layout[id] = { x: 50 + i * 250, y: -100, type: "static" };
     });
 
-    layout["world-narrator"] = { x: LAYER_WIDTH * 3 + 250, y: 150, type: "service" };
-    layout["combat-narrator"] = { x: LAYER_WIDTH * 3 + 250, y: 450, type: "service" };
+    // ROW 0: Input & Pre-processing
+    layout["Player Input"] = { x: 50, y: 100, type: "input" };
+    layout["intent-classifier"] = { x: LAYER_WIDTH + 100, y: 100, type: "service" };
+    layout["action-gatekeeper"] = { x: (LAYER_WIDTH + 100) * 2, y: 100, type: "service" };
 
-    // Engine Nodes
-    layout["dice-engine"] = { x: LAYER_WIDTH * 2 + 150, y: 600, type: "service" };
-    layout["world-generation"] = { x: LAYER_WIDTH + 100, y: 50, type: "service" };
-    layout["combat-engine"] = { x: LAYER_WIDTH * 2 + 150, y: 450, type: "service" };
+    // ROW 1: Logic & Gatekeeping
+    layout["scene-generator"] = { x: 50, y: 300, type: "service" };
+    layout["rule-interpreter"] = { x: LAYER_WIDTH + 50, y: 300, type: "service" };
+    layout["world-generation"] = { x: LAYER_WIDTH * 2 + 50, y: 300, type: "service" };
 
+    // ROW 2: Mechanics & Resolution
+    layout["dice-engine"] = { x: 100, y: 550, type: "service" };
+    layout["combat-engine"] = { x: LAYER_WIDTH + 100, y: 550, type: "service" };
+    layout["action-resolver"] = { x: LAYER_WIDTH * 2 + 100, y: 550, type: "service" };
+    layout["rest-system"] = { x: LAYER_WIDTH * 3 + 100, y: 550, type: "service" };
+    layout["entity-populator"] = { x: LAYER_WIDTH * 4 + 100, y: 550, type: "service" };
+    layout["character-simulation"] = { x: LAYER_WIDTH * 5 + 100, y: 550, type: "service" };
+    layout["enemy-generation"] = { x: LAYER_WIDTH * 6 + 100, y: 550, type: "service" };
+    layout["item-generation"] = { x: LAYER_WIDTH * 7 + 100, y: 550, type: "service" };
+    layout["economy-system"] = { x: LAYER_WIDTH * 8 + 100, y: 550, type: "service" };
+    layout["inventory-system"] = { x: LAYER_WIDTH * 9 + 100, y: 550, type: "service" };
+
+    // ROW 3: Feedback & Narration
+    layout["world-narrator"] = { x: 100, y: 800, type: "service" };
+    layout["narrator-service"] = { x: LAYER_WIDTH + 100, y: 800, type: "service" };
+    layout["npc-roleplay"] = { x: LAYER_WIDTH * 2 + 100, y: 800, type: "service" };
+    layout["combat-narrator"] = { x: LAYER_WIDTH * 3 + 100, y: 800, type: "service" };
+    layout["engine-heartbeat"] = { x: LAYER_WIDTH * 4 + 100, y: 800, type: "service" };
+    layout["system-validator"] = { x: LAYER_WIDTH * 5 + 100, y: 800, type: "service" };
+
+    // ROW 4: Consumers
     Object.keys(EXTERNAL_CONSUMERS).forEach((id, i) => {
-      layout[id] = { x: LAYER_WIDTH * 4 + 350, y: 100 + i * 140, type: "consumer" };
+      layout[id] = { x: LAYER_WIDTH * 5 + 200, y: 1000 + i * 140, type: "consumer" };
     });
 
     if (relevantIds) {
@@ -264,9 +300,34 @@ export function AIFlowCanvas({ selectedServiceId, executionSteps, isRunning, foc
         if (req === "playerInput") {
           connections.push({ from: "Player Input", to: spec.id, label: req, color: DATA_TYPE_COLORS[req] });
         } else {
-          const provider = Object.values(AI_SERVICE_REGISTRY).find(s => s.provides.includes(req));
-          if (provider) connections.push({ from: provider.id, to: spec.id, label: req, color: DATA_TYPE_COLORS[req] });
+          const aiProvider = Object.values(AI_SERVICE_REGISTRY).find(s => s.provides.includes(req));
+          if (aiProvider) connections.push({ from: aiProvider.id, to: spec.id, label: req, color: DATA_TYPE_COLORS[req] });
+          
+          const engineProvider = Object.values(ENGINE_SYSTEM_REGISTRY).find(s => s.provides.includes(req));
+          if (engineProvider) connections.push({ from: engineProvider.id, to: spec.id, label: req, color: DATA_TYPE_COLORS[req] });
+
+          Object.entries(STATIC_INPUTS).forEach(([name, keys]) => {
+              if (keys.includes(req)) {
+                  connections.push({ from: name, to: spec.id, label: req, color: DATA_TYPE_COLORS[req] });
+              }
+          });
         }
+      });
+    });
+
+    Object.values(ENGINE_SYSTEM_REGISTRY).forEach((spec) => {
+      spec.requires.forEach((req) => {
+        const aiProvider = Object.values(AI_SERVICE_REGISTRY).find(s => s.provides.includes(req));
+        if (aiProvider) connections.push({ from: aiProvider.id, to: spec.id, label: req, color: DATA_TYPE_COLORS[req] });
+        
+        const engineProvider = Object.values(ENGINE_SYSTEM_REGISTRY).find(s => s.provides.includes(req));
+        if (engineProvider) connections.push({ from: engineProvider.id, to: spec.id, label: req, color: DATA_TYPE_COLORS[req] });
+
+        Object.entries(STATIC_INPUTS).forEach(([name, keys]) => {
+            if (keys.includes(req)) {
+                connections.push({ from: name, to: spec.id, label: req, color: DATA_TYPE_COLORS[req] });
+            }
+        });
       });
     });
 
@@ -359,13 +420,15 @@ export function AIFlowCanvas({ selectedServiceId, executionSteps, isRunning, foc
                 return (
                     <div
                         key={id}
+                        onClick={() => onNodeClick?.(id as any, step)}
                         className={cn(
-                            "absolute rounded-2xl border p-4 flex flex-col justify-between transition-all duration-500 backdrop-blur-xl group",
+                            "absolute rounded-2xl border p-4 flex flex-col justify-between transition-all duration-500 backdrop-blur-xl group cursor-pointer",
                             pos.type === "service" ? "w-[220px] h-[110px]" : "w-[180px] h-[70px]",
+                            pos.type === "static" && "border-slate-700/50 bg-slate-900/60 opacity-90",
                             isSelected ? "border-indigo-500/50 shadow-[0_0_30px_rgba(99,102,241,0.2)] z-30 scale-105" : "border-slate-800/50 bg-slate-900/40 z-10",
                             status === "running" && "border-amber-500/50 bg-amber-500/5",
                             status === "success" && "border-emerald-500/20 bg-emerald-500/5",
-                            (hoveredNode === id || isTargetedByHover) && "border-slate-400/50 scale-105 z-50 shadow-xl"
+                            (hoveredNode === id || isTargetedByHover) && "border-slate-400/50 scale-105 z-50 shadow-xl ring-2 ring-slate-400/20"
                         )}
                         style={{ left: pos.x, top: pos.y }}
                         onMouseEnter={() => setHoveredNode(id)}

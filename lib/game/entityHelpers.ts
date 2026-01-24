@@ -45,6 +45,43 @@ export function createInventory(ownerId: string): WorldEntity & { data: Inventor
 }
 
 /**
+ * Ensures that characters have their linked inventory entities created.
+ * Prevents dangling inventoryId/stockInventoryId references.
+ */
+export function reconcileEntityInventories(state: GameState, entity: WorldEntity): GameState {
+  if (!["npc", "enemy", "player"].includes(entity.type)) return state;
+  
+  const charData = entity.data as BaseCharacterData;
+  let newState = state;
+
+  // 1. Regular Inventory
+  if (charData.inventoryId && !state.entities[charData.inventoryId]) {
+    const inv = createInventory(entity.id);
+    inv.id = charData.inventoryId;
+    inv.name = `${entity.name}'s Inventory`;
+    newState = addEntity(newState, inv);
+    console.log(`[ENGINE] Reconciled missing inventory for ${entity.name}: ${inv.id}`);
+  }
+
+  // 2. Stock Inventory (for Merchants)
+  const npcData = entity.data as NPCData;
+  if (npcData.stockInventoryId && !newState.entities[npcData.stockInventoryId]) {
+    const stockInv = createInventory(entity.id);
+    stockInv.id = npcData.stockInventoryId;
+    stockInv.name = `${entity.name}'s Specialized Stock`;
+    stockInv.description = "Merchant's tradeable goods";
+    newState = addEntity(newState, stockInv);
+    console.log(`[ENGINE] Reconciled missing stock inventory for ${entity.name}: ${stockInv.id}`);
+    
+    // SEED STOCK: First time seeding of merchant goods
+    const { seedShopInventory } = require("./shopInventory");
+    newState = seedShopInventory(newState, entity.id);
+  }
+
+  return newState;
+}
+
+/**
  * Records a major world event in the campaign seed.
  * Limits history to prevent prompt bloat.
  */
@@ -304,7 +341,7 @@ export function updateEntity(
         ...updates,
         data: newData,
         lastModified: Date.now(),
-      },
+      } as WorldEntity,
     },
   };
 }
@@ -330,7 +367,10 @@ export function formatEntitiesForAI(entities: WorldEntity[]): string {
   return entities
     .map((e) => {
       if (isItemEntity(e)) {
-        return `${e.name} (${e.data.itemType})`;
+        let typeStr = e.data.itemType;
+        if (e.type === "weapon") typeStr = "weapon";
+        if (e.type === "armor") typeStr = "armor";
+        return `${e.name} (${typeStr})`;
       } else if (isNPCEntity(e)) {
         return `${e.name} (${e.data.occupation || "NPC"}, ${
           e.data.relationship
@@ -368,9 +408,9 @@ function clampEntityData(type: string, data: any): any {
     if (clamped.ac !== undefined) clamped.ac = Math.max(5, Math.min(25, clamped.ac));
   }
 
-  if (type === "item") {
-    // Value Clamping: 0 - 10000 gold
-    if (clamped.value !== undefined) clamped.value = Math.max(0, Math.min(10000, clamped.value));
+  if (["item", "weapon", "armor"].includes(type)) {
+    // Cost Clamping: 0 - 10000 gold
+    if (clamped.cost !== undefined) clamped.cost = Math.max(0, Math.min(10000, clamped.cost));
     
     // Weight Clamping: 0 - 100 lbs
     if (clamped.weight !== undefined) clamped.weight = Math.max(0, Math.min(100, clamped.weight));
@@ -439,7 +479,7 @@ export function applyAISignals(
 
         const newEntity: WorldEntity = {
           id: `${creation.type}-${timestamp}-${Math.floor(Math.random() * 1000)}`,
-          type: creation.type,
+          type: creation.type as any,
           name: creation.name,
           description: creation.description,
           createdAt: timestamp,
@@ -448,9 +488,12 @@ export function applyAISignals(
           persistence: creation.type === "enemy" ? "scene-local" : "persistent",
           lastModified: timestamp,
           data: clampEntityData(creation.type, creation.data || {})
-        };
+        } as WorldEntity;
         console.log(`[ENGINE] AI Created Entity (Clamped): ${newEntity.name} (${newEntity.type})`);
         newState = addEntity(newState, newEntity);
+        
+        // RECONCILE: Ensure sub-entities (inventories) exist
+        newState = reconcileEntityInventories(newState, newEntity);
       });
   }
 

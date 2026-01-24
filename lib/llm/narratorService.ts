@@ -52,7 +52,9 @@ export async function generateValidatedNarration(
   try {
     // 4.6+ Narration Mode: Describe outcomes after the engine has locked them.
     const systemPrompt = "You are a Dungeon Master narrator. Describe the outcome of the action.";
-    const selectedModel = MODEL_MAP.worldNarrator;
+    const selectedModel = (state.phase === "INTENT_EVALUATION" || !engineDirective)
+      ? MODEL_MAP.intentClassifier 
+      : MODEL_MAP.worldNarrator;
 
     const llmResult = await narratorDeps.callOllama({
       model: selectedModel,

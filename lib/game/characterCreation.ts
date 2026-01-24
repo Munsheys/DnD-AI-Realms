@@ -2,13 +2,19 @@ import {
   WorldEntity,
   PlayerData,
   ItemData,
+  WeaponData,
   SpellData,
+  BackgroundType,
+  Skill,
 } from "@/lib/types/entity";
 
 export interface CharacterOptions {
   name: string;
   race: string;
   class: string;
+  background?: BackgroundType;
+  skills?: Skill[];
+  backstory?: string;
   stats: {
     str: number;
     dex: number;
@@ -38,15 +44,14 @@ export function createCharacter(
     .substr(2, 5)}`;
 
   // 1. Generate Starting Equipment Entities
-  const inventoryEntities: WorldEntity[] = [];
+  const inventoryIds: string[] = [];
+  const allSubEntities: WorldEntity[] = [];
 
   // Dagger
-  const daggerId = `item-${timestamp}-${Math.random()
-    .toString(36)
-    .substr(2, 5)}-dagger`;
-  const dagger: WorldEntity & { data: ItemData } = {
+  const daggerId = `item-${timestamp}-${Math.random().toString(36).substr(2, 5)}-dagger`;
+  const dagger: WorldEntity & { data: WeaponData } = {
     id: daggerId,
-    type: "item",
+    type: "weapon",
     name: "Dagger",
     description: "A simple iron dagger with a leather-wrapped hilt",
     createdAt: timestamp,
@@ -57,17 +62,23 @@ export function createCharacter(
     data: {
       itemType: "weapon",
       rarity: "common",
+      cost: 2,
+      weight: 1,
       equipped: true,
       ownerId: playerId,
-      properties: { damage: "1d4", damageType: "piercing" },
+      weaponType: "simple",
+      weaponRange: "melee",
+      damage: "1d4",
+      damageType: "piercing",
+      properties: ["finesse", "light", "thrown"],
+      slot: "mainHand"
     },
   };
-  inventoryEntities.push(dagger);
+  inventoryIds.push(daggerId);
+  allSubEntities.push(dagger);
 
   // Thieves Tools
-  const toolsId = `item-${timestamp}-${Math.random()
-    .toString(36)
-    .substr(2, 5)}-tools`;
+  const toolsId = `item-${timestamp}-${Math.random().toString(36).substr(2, 5)}-tools`;
   const tools: WorldEntity & { data: ItemData } = {
     id: toolsId,
     type: "item",
@@ -81,18 +92,19 @@ export function createCharacter(
     data: {
       itemType: "tool",
       rarity: "common",
+      cost: 25,
+      weight: 1,
       equipped: false,
       ownerId: playerId,
       charges: 5,
       maxCharges: 5,
     },
   };
-  inventoryEntities.push(tools);
+  inventoryIds.push(toolsId);
+  allSubEntities.push(tools);
 
   // Potion of Healing
-  const potionId = `item-${timestamp}-${Math.random()
-    .toString(36)
-    .substr(2, 5)}-potion`;
+  const potionId = `item-${timestamp}-${Math.random().toString(36).substr(2, 5)}-potion`;
   const potion: WorldEntity & { data: ItemData } = {
     id: potionId,
     type: "item",
@@ -106,28 +118,74 @@ export function createCharacter(
     data: {
       itemType: "consumable",
       rarity: "common",
+      cost: 50,
+      weight: 0.5,
       equipped: false,
       ownerId: playerId,
       charges: 1,
       maxCharges: 1,
-      properties: { effect: "Heals 2d4+2 HP" },
     },
   };
-  inventoryEntities.push(potion);
+  inventoryIds.push(potionId);
+  allSubEntities.push(potion);
+
+  // 1.5 Create Inventory and Resources Entities
+  const inventoryId = `inv-${playerId}`;
+  const inventoryEntity: WorldEntity & { data: any } = {
+      id: inventoryId,
+      type: "inventory",
+      name: `${options.name}'s Inventory`,
+      description: "Standard adventurer pack",
+      createdAt: timestamp,
+      createdBy: "system",
+      status: "active",
+      persistence: "persistent",
+      lastModified: timestamp,
+      data: {
+          ownerId: playerId,
+          items: inventoryIds,
+          capacity: 150,
+          currentWeight: 2.5
+      }
+  };
+  allSubEntities.push(inventoryEntity);
+
+  const resourcesId = `res-${playerId}`;
+  const resourcesEntity: WorldEntity & { data: any } = {
+    id: resourcesId,
+    type: "resources",
+    name: `${options.name}'s Resources`,
+    description: "Combat and magic resources",
+    createdAt: timestamp,
+    createdBy: "system",
+    status: "active",
+    persistence: "persistent",
+    lastModified: timestamp,
+    data: {
+        ownerId: playerId,
+        combatResources: {
+            action: { current: 1, max: 1 },
+            bonusAction: { current: 1, max: 1 },
+            reaction: { current: 1, max: 1 }
+        },
+        spellSlots: { 1: { current: 2, max: 2 } },
+        warlockSpellSlots: null,
+        classFeatureResources: {},
+        hitDice: { current: 1, max: 1, dieType: 8 }
+    }
+  };
+  allSubEntities.push(resourcesEntity);
 
   // 2. Generate Starting Spells
   const spellEntities: WorldEntity[] = [];
 
   // Fire Bolt
-  const fireboltId = `spell-${timestamp}-${Math.random()
-    .toString(36)
-    .substr(2, 5)}-firebolt`;
+  const fireboltId = `spell-${timestamp}-${Math.random().toString(36).substr(2, 5)}-firebolt`;
   const firebolt: WorldEntity & { data: SpellData } = {
     id: fireboltId,
     type: "spell",
     name: "Fire Bolt",
-    description:
-      "You hurl a mote of fire at a creature or object.",
+    description: "You hurl a mote of fire at a creature or object.",
     createdAt: timestamp,
     createdBy: "system",
     status: "active",
@@ -145,9 +203,7 @@ export function createCharacter(
   spellEntities.push(firebolt);
 
   // Cure Wounds
-  const cureId = `spell-${timestamp}-${Math.random()
-    .toString(36)
-    .substr(2, 5)}-cure`;
+  const cureId = `spell-${timestamp}-${Math.random().toString(36).substr(2, 5)}-cure`;
   const cureWounds: WorldEntity & { data: SpellData } = {
     id: cureId,
     type: "spell",
@@ -188,31 +244,39 @@ export function createCharacter(
       xp: 0,
       stats: options.stats,
       baseStats: options.stats,
-      spellSlots: { 
-        1: { current: 2, max: 2 } 
-      },
+      spellSlots: { 1: { current: 2, max: 2 } },
       hp: 10 + Math.floor((options.stats.con - 10) / 2),
       maxHp: 10 + Math.floor((options.stats.con - 10) / 2),
+      hitDieType: 8,
       gold: 15,
-      inventory: inventoryEntities.map((e) => e.id),
-      equippedIds: [daggerId],
+      inventoryId: inventoryId,
+      resourcesId: resourcesId,
+      equippedSlots: { mainHand: daggerId },
+      equippedIds: [daggerId], // Still used for some legacy checks
       knownSpellIds: spellEntities.map((e) => e.id),
-      backstory: `Generated backstory for ${options.name}`,
+      backstory: options.backstory || `Generated backstory for ${options.name}`,
       background: {
-        type: "soldier",
-        name: "Veteran Soldier",
-        narrative: "A seasoned warrior who has seen many battles."
+        type: options.background || "soldier",
+        name: (options.background || "soldier").charAt(0).toUpperCase() + (options.background || "soldier").slice(1),
+        narrative: `A seasoned character with the ${options.background || "soldier"} background.`
       },
       affinity: {},
-      skills: [],
+      skills: options.skills || [],
       weaponProficiencies: ["simple"],
-      armorProficiencies: ["light"]
+      armorProficiencies: ["light"],
+      restState: { 
+          shortRestsAvailable: 2,
+          lastLongRest: timestamp,
+          weaponActionCooldowns: {},
+          spellSlots: { 1: 2 },
+          hitDiceRemaining: 1
+      }
     },
   };
 
   return {
     playerEntity,
-    inventoryEntities,
+    inventoryEntities: allSubEntities,
     spellEntities,
   };
 }

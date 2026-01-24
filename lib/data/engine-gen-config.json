@@ -11,6 +11,11 @@
           "description": "Hit points calculated from level/con"
         },
         {
+          "fieldName": "hitDieType",
+          "source": "engine",
+          "description": "The type of hit die used by the class (e.g. 8 for d8)"
+        },
+        {
           "fieldName": "stats",
           "source": "engine",
           "description": "D&D Ability scores"
@@ -18,11 +23,13 @@
         {
           "fieldName": "race",
           "source": "engine",
+          "generationStrategy": "equal_random",
           "description": "Character race"
         },
         {
           "fieldName": "class",
           "source": "engine",
+          "generationStrategy": "equal_random",
           "description": "Character class"
         },
         {
@@ -46,6 +53,18 @@
           "isEntity": true,
           "linkedEntityType": "INVENTORY",
           "description": "Reference to Inventory Entity"
+        },
+        {
+          "fieldName": "stockInventoryId",
+          "source": "engine",
+          "isEntity": true,
+          "linkedEntityType": "INVENTORY",
+          "description": "Specialized merchant stock inventory"
+        },
+        {
+          "fieldName": "shopType",
+          "source": "ai",
+          "description": "Specialization (blacksmith, alchemist, doctor, etc)"
         }
       ]
     },
@@ -63,9 +82,26 @@
           "description": "Max health"
         },
         {
+          "fieldName": "hitDieType",
+          "source": "engine",
+          "description": "The type of hit die used by the class (e.g. 8 for d8)"
+        },
+        {
           "fieldName": "stats",
           "source": "engine",
           "description": "Combat stats"
+        },
+        {
+          "fieldName": "race",
+          "source": "engine",
+          "generationStrategy": "equal_random",
+          "description": "Enemy race"
+        },
+        {
+          "fieldName": "class",
+          "source": "engine",
+          "generationStrategy": "equal_random",
+          "description": "Enemy class"
         },
         {
           "fieldName": "threatLevel",
@@ -328,6 +364,23 @@
           "description": "HP calculation"
         },
         {
+          "fieldName": "hitDieType",
+          "source": "engine",
+          "description": "The type of hit die used by the class (e.g. 8 for d8)"
+        },
+        {
+          "fieldName": "race",
+          "source": "engine",
+          "generationStrategy": "equal_random",
+          "description": "Player race"
+        },
+        {
+          "fieldName": "class",
+          "source": "engine",
+          "generationStrategy": "equal_random",
+          "description": "Player class"
+        },
+        {
           "fieldName": "name",
           "source": "ai",
           "description": "Character name"
@@ -477,6 +530,36 @@
           "fieldName": "items",
           "source": "engine",
           "description": "List of Item IDs"
+        }
+      ]
+    },
+    "RESOURCES": {
+      "entityType": "RESOURCES",
+      "fields": [
+        {
+          "fieldName": "ownerId",
+          "source": "engine",
+          "description": "Character entity ID"
+        },
+        {
+          "fieldName": "combatResources",
+          "source": "engine",
+          "description": "Action, Bonus Action, Reaction tracking"
+        },
+        {
+          "fieldName": "spellSlots",
+          "source": "engine",
+          "description": "Regular spell slots"
+        },
+        {
+          "fieldName": "classFeatureResources",
+          "source": "engine",
+          "description": "Class-specific resources"
+        },
+        {
+          "fieldName": "hitDice",
+          "source": "engine",
+          "description": "Hit Dice (short rest recovery)"
         }
       ]
     }

@@ -64,11 +64,24 @@ export function CharacterDraftCard({
             )}
           </div>
 
-          {/* Stats Preview */}
           <div className="flex gap-2 mt-2 text-[10px] text-slate-500 uppercase font-mono">
             <div>STR {draft.stats.str}</div>
             <div>DEX {draft.stats.dex}</div>
             <div>INT {draft.stats.int}</div>
+          </div>
+
+          {/* Background & Skills */}
+          <div className="flex flex-wrap gap-1 mt-3">
+            {draft.background && (
+              <Badge variant="outline" className="text-[9px] border-slate-700 text-slate-400 py-0 h-4">
+                {draft.background}
+              </Badge>
+            )}
+            {draft.skills?.map(skill => (
+              <Badge key={skill} variant="secondary" className="text-[9px] bg-slate-900 text-slate-500 py-0 h-4 border-none">
+                {skill}
+              </Badge>
+            ))}
           </div>
         </div>
 

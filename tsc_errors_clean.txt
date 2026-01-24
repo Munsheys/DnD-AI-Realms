@@ -1,0 +1,98 @@
+﻿app/api/debug/service-inspect/run/route.ts(32,52): error TS7006: Parameter 'key' implicitly has an 'any' type.
+app/test-entity/page.tsx(361,26): error TS2339: Property 'properties' does not exist on type 'ItemData | WeaponData | ArmorData'.
+  Property 'properties' does not exist on type 'ItemData'.
+app/test-entity/page.tsx(365,32): error TS2339: Property 'properties' does not exist on type 'ItemData | WeaponData | ArmorData'.
+  Property 'properties' does not exist on type 'ItemData'.
+app/test-entity/page.tsx(369,26): error TS2339: Property 'properties' does not exist on type 'ItemData | WeaponData | ArmorData'.
+  Property 'properties' does not exist on type 'ItemData'.
+app/test-entity/page.tsx(373,32): error TS2339: Property 'properties' does not exist on type 'ItemData | WeaponData | ArmorData'.
+  Property 'properties' does not exist on type 'ItemData'.
+app/test-entity/page.tsx(377,26): error TS2339: Property 'properties' does not exist on type 'ItemData | WeaponData | ArmorData'.
+  Property 'properties' does not exist on type 'ItemData'.
+app/test-entity/page.tsx(381,32): error TS2339: Property 'properties' does not exist on type 'ItemData | WeaponData | ArmorData'.
+  Property 'properties' does not exist on type 'ItemData'.
+app/test-entity/page.tsx(385,26): error TS2339: Property 'charges' does not exist on type 'ItemData | WeaponData | ArmorData'.
+  Property 'charges' does not exist on type 'WeaponData'.
+app/test-entity/page.tsx(389,32): error TS2339: Property 'charges' does not exist on type 'ItemData | WeaponData | ArmorData'.
+  Property 'charges' does not exist on type 'WeaponData'.
+app/test-entity/page.tsx(389,54): error TS2339: Property 'maxCharges' does not exist on type 'ItemData | WeaponData | ArmorData'.
+  Property 'maxCharges' does not exist on type 'WeaponData'.
+components/game/PlayerHud.tsx(215,36): error TS2339: Property 'properties' does not exist on type 'ItemData | (NPCData & ItemData) | (EnemyData & ItemData) | (LocationData & ItemData) | (EffectData & ItemData) | ... 5 more ... | (InventoryData & ItemData)'.
+  Property 'properties' does not exist on type 'ItemData'.
+components/game/PlayerHud.tsx(217,40): error TS2339: Property 'properties' does not exist on type 'ItemData | (NPCData & ItemData) | (EnemyData & ItemData) | (LocationData & ItemData) | (EffectData & ItemData) | ... 5 more ... | (InventoryData & ItemData)'.
+  Property 'properties' does not exist on type 'ItemData'.
+components/game/PlayerHud.tsx(378,44): error TS2339: Property 'properties' does not exist on type 'ItemData | (NPCData & ItemData) | (EnemyData & ItemData) | (LocationData & ItemData) | (EffectData & ItemData) | ... 5 more ... | (InventoryData & ItemData)'.
+  Property 'properties' does not exist on type 'ItemData'.
+components/game/PlayerHud.tsx(380,49): error TS2339: Property 'properties' does not exist on type 'ItemData | (NPCData & ItemData) | (EnemyData & ItemData) | (LocationData & ItemData) | (EffectData & ItemData) | ... 5 more ... | (InventoryData & ItemData)'.
+  Property 'properties' does not exist on type 'ItemData'.
+components/game/PlayerHud.tsx(383,44): error TS2339: Property 'properties' does not exist on type 'ItemData | (NPCData & ItemData) | (EnemyData & ItemData) | (LocationData & ItemData) | (EffectData & ItemData) | ... 5 more ... | (InventoryData & ItemData)'.
+  Property 'properties' does not exist on type 'ItemData'.
+components/game/PlayerHud.tsx(385,48): error TS2339: Property 'properties' does not exist on type 'ItemData | (NPCData & ItemData) | (EnemyData & ItemData) | (LocationData & ItemData) | (EffectData & ItemData) | ... 5 more ... | (InventoryData & ItemData)'.
+  Property 'properties' does not exist on type 'ItemData'.
+lib/game/characterCreation.ts(58,7): error TS2322: Type '"weapon"' is not assignable to type '"camping_supply" | "quest" | "consumable" | "tool" | "accessory"'.
+lib/game/characterCreation.ts(81,5): error TS2322: Type '{ itemType: "tool"; rarity: "common"; equipped: false; ownerId: string; charges: number; maxCharges: number; }' is not assignable to type 'ItemData | (NPCData & ItemData) | (EnemyData & ItemData) | (LocationData & ItemData) | (EffectData & ItemData) | ... 5 more ... | (InventoryData & ItemData)'.
+  Type '{ itemType: "tool"; rarity: "common"; equipped: false; ownerId: string; charges: number; maxCharges: number; }' is not assignable to type 'InventoryData & ItemData'.
+    Type '{ itemType: "tool"; rarity: "common"; equipped: false; ownerId: string; charges: number; maxCharges: number; }' is missing the following properties from type 'InventoryData': items, capacity, currentWeight
+lib/game/characterCreation.ts(113,7): error TS2353: Object literal may only specify known properties, and 'properties' does not exist in type 'ItemData | (NPCData & ItemData) | (EnemyData & ItemData) | (LocationData & ItemData) | (EffectData & ItemData) | ... 5 more ... | (InventoryData & ItemData)'.
+lib/game/characterCreation.ts(197,7): error TS2561: Object literal may only specify known properties, but 'inventory' does not exist in type 'PlayerData | (ItemData & PlayerData) | (WeaponData & PlayerData) | (ArmorData & PlayerData) | ... 8 more ... | (InventoryData & PlayerData)'. Did you mean to write 'inventoryId'?
+lib/game/commonReferenceDB.ts(30,6): error TS2740: Type '{ weapons: WeaponTemplate[]; spells: SpellTemplate[]; races: RaceTemplate[]; classes: never[]; armor: never[]; conditions: never[]; npcArchetypes: never[]; enemyArchetypes: never[]; backgrounds: never[]; }' is missing the following properties from type 'CommonReferenceDB': actions, damageTypes, items, npcs, and 16 more.
+lib/game/commonReferenceDB.ts(42,3): error TS2322: Type 'CommonReferenceDB | null' is not assignable to type 'CommonReferenceDB'.
+  Type 'null' is not assignable to type 'CommonReferenceDB'.
+lib/game/commonReferenceDB.ts(143,21): error TS2339: Property 'actions' does not exist on type 'WeaponTemplate'.
+lib/game/commonReferenceDB.ts(143,40): error TS7006: Parameter 'a' implicitly has an 'any' type.
+lib/game/commonReferenceDB.ts(145,51): error TS7006: Parameter 'di' implicitly has an 'any' type.
+lib/game/commonReferenceDB.ts(146,48): error TS7006: Parameter 'rc' implicitly has an 'any' type.
+lib/game/enemyGeneration.ts(104,7): error TS2561: Object literal may only specify known properties, but 'inventory' does not exist in type 'EnemyData | (ItemData & EnemyData) | (WeaponData & EnemyData) | (ArmorData & EnemyData) | (NPCData & EnemyData) | ... 7 more ... | (InventoryData & EnemyData)'. Did you mean to write 'inventoryId'?
+lib/game/generationSim.ts(38,31): error TS2339: Property 'properties' does not exist on type 'ItemData'.
+lib/game/generationSim.ts(236,28): error TS2339: Property 'properties' does not exist on type 'ItemData'.
+lib/game/generationSim.ts(239,7): error TS2367: This comparison appears to be unintentional because the types '"camping_supply" | "quest" | "consumable" | "tool" | "accessory"' and '"weapon"' have no overlap.
+lib/game/generationSim.ts(274,14): error TS2367: This comparison appears to be unintentional because the types '"camping_supply" | "quest" | "consumable" | "tool" | "accessory"' and '"armor"' have no overlap.
+lib/game/generationSim.ts(320,7): error TS2353: Object literal may only specify known properties, and 'weaponType' does not exist in type 'ItemData | (NPCData & ItemData) | (EnemyData & ItemData) | (LocationData & ItemData) | (EffectData & ItemData) | ... 5 more ... | (InventoryData & ItemData)'.
+lib/game/generationSim.ts(416,13): error TS2352: Conversion of type '{ ac: number; threatLevel: "standard" | "elite" | "boss"; race: Race; class: Class; level: number; stats: CharacterStats; baseStats: CharacterStats; ... 13 more ...; knownSpellIds: never[]; }' to type 'EnemyData' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type '{ ac: number; threatLevel: "standard" | "elite" | "boss"; race: Race; class: Class; level: number; stats: CharacterStats; baseStats: CharacterStats; ... 13 more ...; knownSpellIds: never[]; }' is missing the following properties from type 'EnemyData': restState, equippedSlots
+lib/game/generationSim.ts(433,13): error TS2352: Conversion of type '{ relationship: "neutral"; isAlive: true; occupation: Class; race: Race; class: Class; level: number; stats: CharacterStats; baseStats: CharacterStats; ... 13 more ...; knownSpellIds: never[]; }' to type 'NPCData' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Type '{ relationship: "neutral"; isAlive: true; occupation: Class; race: Race; class: Class; level: number; stats: CharacterStats; baseStats: CharacterStats; ... 13 more ...; knownSpellIds: never[]; }' is missing the following properties from type 'NPCData': restState, equippedSlots
+lib/game/generationSim.ts(469,9): error TS2739: Type '{ userId: string; race: Race; class: Class; level: number; stats: CharacterStats; hp: number; maxHp: number; background: { type: BackgroundType; name: string; narrative: string; }; ... 11 more ...; knownSpellIds: never[]; }' is missing the following properties from type 'PlayerData': restState, equippedSlots
+lib/game/sceneManager.ts(179,35): error TS2322: Type '{ data: { dangerLevel: number; parentLocationId?: string; isDiscovered: boolean; features: string[]; connectedLocationIds: string[]; difficultyRating: number; sceneType: "MAIN_PATH" | "BRANCH"; ... 13 more ...; goal: { description: string; status: "PROPOSED" | "PENDING" | "COMPLETED"; requiredByEngine: boolean; }; }...' is not assignable to type 'WorldEntity'.
+  Types of property 'data' are incompatible.
+    Type '{ dangerLevel: number; parentLocationId?: string | undefined; isDiscovered: boolean; features: string[]; connectedLocationIds: string[]; difficultyRating: number; sceneType: "MAIN_PATH" | "BRANCH"; ... 13 more ...; goal: { ...; }; } | ... 11 more ... | { ...; }' is not assignable to type 'ItemData'.
+      Object literal may only specify known properties, and 'dangerLevel' does not exist in type 'ItemData'.
+lib/game/sceneManager.ts(193,39): error TS2322: Type '{ data: { dangerLevel: number; parentLocationId?: string; isDiscovered: boolean; features: string[]; connectedLocationIds: string[]; difficultyRating: number; sceneType: "MAIN_PATH" | "BRANCH"; ... 13 more ...; goal: { description: string; status: "PROPOSED" | "PENDING" | "COMPLETED"; requiredByEngine: boolean; }; }...' is not assignable to type 'WorldEntity'.
+  Types of property 'data' are incompatible.
+    Type '{ dangerLevel: number; parentLocationId?: string | undefined; isDiscovered: boolean; features: string[]; connectedLocationIds: string[]; difficultyRating: number; sceneType: "MAIN_PATH" | "BRANCH"; ... 13 more ...; goal: { ...; }; } | ... 11 more ... | { ...; }' is not assignable to type 'ItemData'.
+      Object literal may only specify known properties, and 'dangerLevel' does not exist in type 'ItemData'.
+lib/game/sceneManager.ts(206,9): error TS2322: Type '{ data: { dangerLevel: number; parentLocationId?: string; isDiscovered: boolean; features: string[]; connectedLocationIds: string[]; difficultyRating: number; sceneType: "MAIN_PATH" | "BRANCH"; ... 13 more ...; goal: { description: string; status: "PROPOSED" | "PENDING" | "COMPLETED"; requiredByEngine: boolean; }; }...' is not assignable to type 'WorldEntity'.
+  Types of property 'data' are incompatible.
+    Type '{ dangerLevel: number; parentLocationId?: string | undefined; isDiscovered: boolean; features: string[]; connectedLocationIds: string[]; difficultyRating: number; sceneType: "MAIN_PATH" | "BRANCH"; ... 13 more ...; goal: { ...; }; } | ... 11 more ... | { ...; }' is not assignable to type 'ItemData'.
+      Object literal may only specify known properties, and 'dangerLevel' does not exist in type 'ItemData'.
+lib/game/sceneManager.ts(281,36): error TS2322: Type '{ data: { isDiscovered: true; parentLocationId?: string; features: string[]; connectedLocationIds: string[]; dangerLevel: number; difficultyRating: number; sceneType: "MAIN_PATH" | "BRANCH"; ... 13 more ...; goal: { description: string; status: "PROPOSED" | "PENDING" | "COMPLETED"; requiredByEngine: boolean; }; } | ...' is not assignable to type 'WorldEntity'.
+  Types of property 'data' are incompatible.
+    Type '{ isDiscovered: true; parentLocationId?: string | undefined; features: string[]; connectedLocationIds: string[]; dangerLevel: number; difficultyRating: number; sceneType: "MAIN_PATH" | "BRANCH"; ... 13 more ...; goal: { ...; }; } | ... 11 more ... | { ...; }' is not assignable to type 'ItemData'.
+      Object literal may only specify known properties, and 'isDiscovered' does not exist in type 'ItemData'.
+lib/game/sceneManager.ts(393,11): error TS2322: Type '{ [x: string]: WorldEntity | { data: { dangerLevel: number; turnCounter: number; parentLocationId?: string; isDiscovered: boolean; features: string[]; connectedLocationIds: string[]; ... 14 more ...; goal: { description: string; status: "PROPOSED" | "PENDING" | "COMPLETED"; requiredByEngine: boolean; }; } | ... 11 m...' is not assignable to type 'Record<string, WorldEntity>'.
+  'string' index signatures are incompatible.
+    Type '{ data: { dangerLevel: number; turnCounter: number; parentLocationId?: string; isDiscovered: boolean; features: string[]; connectedLocationIds: string[]; difficultyRating: number; sceneType: "MAIN_PATH" | "BRANCH"; ... 12 more ...; goal: { description: string; status: "PROPOSED" | "PENDING" | "COMPLETED"; requiredBy...' is not assignable to type 'WorldEntity'.
+      Types of property 'data' are incompatible.
+        Type '{ dangerLevel: number; turnCounter: number; parentLocationId?: string | undefined; isDiscovered: boolean; features: string[]; connectedLocationIds: string[]; difficultyRating: number; sceneType: "MAIN_PATH" | "BRANCH"; ... 12 more ...; goal: { ...; }; } | ... 11 more ... | { ...; }' is not assignable to type 'ItemData'.
+          Object literal may only specify known properties, and 'dangerLevel' does not exist in type 'ItemData'.
+lib/game/verificationPhase8.ts(28,41): error TS2345: Argument of type '{ proposalType: string; context: string; level: number; }' is not assignable to parameter of type 'EntityPopulatorInput'.
+  Type '{ proposalType: string; context: string; level: number; }' is missing the following properties from type 'EntityPopulatorInput': entityType, lockedFields, aiFillAllowed
+scripts/add-action-config.ts(37,22): error TS2339: Property 'WEAPON' does not exist on type '{ ACTION: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/add-action-config.ts(38,22): error TS2339: Property 'WEAPON' does not exist on type '{ ACTION: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/add-action-config.ts(38,53): error TS2339: Property 'WEAPON' does not exist on type '{ ACTION: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/add-action-config.ts(38,71): error TS7006: Parameter 'f' implicitly has an 'any' type.
+scripts/link-weapon-actions.ts(50,9): error TS2353: Object literal may only specify known properties, and 'actions' does not exist in type 'WeaponTemplate'.
+scripts/seed-damage-types.ts(38,22): error TS2339: Property 'WEAPON' does not exist on type '{ DAMAGE_TYPE: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/seed-damage-types.ts(39,22): error TS2339: Property 'WEAPON' does not exist on type '{ DAMAGE_TYPE: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/seed-damage-types.ts(39,53): error TS2339: Property 'WEAPON' does not exist on type '{ DAMAGE_TYPE: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/seed-damage-types.ts(39,71): error TS7006: Parameter 'f' implicitly has an 'any' type.
+scripts/seed-damage-types.ts(47,22): error TS2339: Property 'ACTION' does not exist on type '{ DAMAGE_TYPE: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/seed-damage-types.ts(49,44): error TS2339: Property 'ACTION' does not exist on type '{ DAMAGE_TYPE: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/seed-damage-types.ts(49,63): error TS7006: Parameter 'f' implicitly has an 'any' type.
+scripts/seed-damage-types.ts(51,26): error TS2339: Property 'ACTION' does not exist on type '{ DAMAGE_TYPE: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/seed-damage-types.ts(59,26): error TS2339: Property 'ACTION' does not exist on type '{ DAMAGE_TYPE: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/seed-damage-types.ts(59,57): error TS2339: Property 'ACTION' does not exist on type '{ DAMAGE_TYPE: { entityType: string; fields: { fieldName: string; source: string; description: string; }[]; }; }'.
+scripts/seed-damage-types.ts(59,75): error TS7006: Parameter 'f' implicitly has an 'any' type.
+scripts/test-ai-item-gen.ts(2,39): error TS2459: Module '"@/lib/llm/entityPopulatorService"' declares 'compileEntityPopulatorPrompt' locally, but it is not exported.
+scripts/verify-inventory-migration.ts(43,5): error TS2322: Type '"weapon"' is not assignable to type '"camping_supply" | "quest" | "consumable" | "tool" | "accessory"'.
+

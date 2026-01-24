@@ -1,6 +1,7 @@
 import { WorldEntity, EnemyData, LocationData } from "@/lib/types/entity";
 import { GameState, CampaignSeed } from "@/lib/types/game";
 import { getEntities } from "./entityHelpers";
+import { calculateMaxHP, getHitDieValue } from "./characterSimUtils";
 
 export interface EnemyGenerationContext {
   theme: string;
@@ -55,7 +56,19 @@ export function createDefaultEnemy(
   difficultyRating: number
 ): WorldEntity & { data: EnemyData } {
   const id = `enemy-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-  const hpBase = 5 + (difficultyRating * 5);
+  const level = Math.max(1, difficultyRating);
+  const characterClass = "fighter";
+  const stats = {
+    str: 10 + difficultyRating,
+    dex: 10,
+    con: 10 + difficultyRating,
+    int: 8,
+    wis: 8,
+    cha: 8
+  };
+  
+  const hp = calculateMaxHP(characterClass, level, stats.con);
+  const hitDieValue = getHitDieValue(characterClass);
   
   return {
     id,
@@ -69,26 +82,15 @@ export function createDefaultEnemy(
     persistence: "scene-local",
     data: {
       race: "half-orc", // Default race for mock enemy
-      class: "fighter",
-      level: Math.max(1, difficultyRating),
-      hp: hpBase,
-      maxHp: hpBase,
+      class: characterClass,
+      level,
+      hp,
+      maxHp: hp,
+      hitDieType: hitDieValue,
       ac: 10 + Math.floor(difficultyRating / 2),
-      stats: {
-        str: 10 + difficultyRating,
-        dex: 10,
-        con: 10 + difficultyRating,
-        int: 8,
-        wis: 8,
-        cha: 8
-      },
+      stats,
       baseStats: {
-        str: 10 + difficultyRating,
-        dex: 10,
-        con: 10 + difficultyRating,
-        int: 8,
-        wis: 8,
-        cha: 8
+        ...stats
       },
       backstory: `A dangerous ${name} encountered in the dungeon.`,
       background: {
@@ -101,12 +103,21 @@ export function createDefaultEnemy(
       gold: difficultyRating * 10,
       skills: [],
       spellSlots: {},
-      inventory: [],
+      inventoryId: `inv-enemy-${id}`,
       equippedIds: [],
+      equippedSlots: {},
       knownSpellIds: [],
       weaponProficiencies: ["simple"],
       armorProficiencies: ["light"],
-      threatLevel: difficultyRating > 5 ? "elite" : "standard"
+      threatLevel: difficultyRating > 5 ? "elite" : "standard",
+      restState: {
+        shortRestsAvailable: 2,
+        lastLongRest: Date.now(),
+        weaponActionCooldowns: {},
+        spellSlots: {},
+        hitDiceRemaining: level
+      },
+      resourcesId: ""
     }
   };
 }

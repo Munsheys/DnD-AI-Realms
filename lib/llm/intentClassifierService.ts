@@ -1,5 +1,5 @@
 import { callOllama } from "./ollamaClient";
-import { MODEL_MAP } from "./modelMap";
+import { MODEL_MAP, LLMProvider } from "./modelMap";
 import { ActionIntent } from "@/lib/types/game";
 
 export interface IntentClassifierInput {
@@ -8,48 +8,79 @@ export interface IntentClassifierInput {
   sceneId: string;
 }
 
-export interface IntentClassifierOutput {
-  intent: "ATTACK" | "USE_ITEM" | "TALK" | "MOVE" | "UNKNOWN";
-  confidence: number;
-  reason: string;
+export interface GranularAction {
+  intent: "ATTACK" | "USE_ITEM" | "TALK" | "TRADE" | "MOVE" | "UNKNOWN";
   actionText: string;
+  isFlavor: boolean; // TRUE for purely narrative actions like "taunt" or "pull hood"
   targetEntityId?: string;
+  reason: string;
+  metadata?: {
+    tradeType?: "buy" | "sell";
+    itemName?: string;
+  };
+}
+
+export interface IntentClassifierOutput {
+  actions: GranularAction[];
+  confidence: number;
   _debug?: {
     system: string;
     prompt: string;
+    provider?: string;
+    model?: string;
   };
 }
 
 /**
  * STRICT INTENT CLASSIFIER
  * Follows Master System Prompt 3.1
- * No narration, no state access beyond minimal context.
+ * Updated for Multi-Action Decomposition and Flavor vs Mechanic gating.
  */
-export async function classifyIntent(input: IntentClassifierInput): Promise<IntentClassifierOutput> {
+export async function classifyIntent(
+  input: IntentClassifierInput,
+  options?: { provider?: LLMProvider; modelOverride?: string }
+): Promise<IntentClassifierOutput> {
   const systemPrompt = `
     You are a strict D&D Intent Classifier.
-    Your ONLY job is to categorize player input into structured intent.
+    Your job is to decompose player input into a sequence of granular actions.
     
     [CATEGORIES]
     - ATTACK: Hostile physical or magical action against a target.
     - USE_ITEM: Interacting with an object, drinking a potion, using a tool.
     - TALK: Speaking to an NPC, shouting, or social interaction.
-    - MOVE: Changing location, traveling to a new scene, or tactical repositioning.
-    - UNKNOWN: Ambiguous input or input that doesn't fit the above.
+    - TRADE: Buying or selling items with a merchant/NPC.
+    - MOVE: Changing location, traveling, or tactical repositioning.
+    - UNKNOWN: Ambiguous input.
+
+    [FLAVOR vs MECHANICAL]
+    - isFlavor: true if the action is purely narrative/social and does NOT require a mechanical resolution or roll (e.g. "I wink", "I pull my hood", "I say hello", "I taunt them").
+    - isFlavor: false if the action is a standard D&D mechanical action that requires a roll or uses a resource (e.g. "I attack", "I hide", "I cast a spell", "I use a grenade", "I run away unnoticed", "I buy a potion").
+
+    [TRADE DETECTION]
+    - Use TRADE intent for: "I want to buy...", "I'd like to purchase...", "How much for...", "I want to sell...", "Can I trade..."
+    - Extract item name from the request
+    - Determine if it's a buy or sell transaction
 
     [RULES]
     1. Output ONLY valid JSON.
-    2. NO narration, NO flavor text.
-    3. Identify the "actionText" (a brief 2-4 word summary of the core action).
-    4. If a target is mentioned from the [KNOWN ENTITIES] list, provide its "targetEntityId".
+    2. Decompose complex sentences into distinct steps.
+    3. Identify "actionText" (brief 2-4 word summary).
+    4. Provide "targetEntityId" if a target is matched from [KNOWN ENTITIES].
+    5. For TRADE intents, include "metadata" with tradeType and itemName.
 
     [OUTPUT FORMAT]
     {
-      "intent": "ATTACK | USE_ITEM | TALK | MOVE | UNKNOWN",
-      "confidence": 0.0-1.0,
-      "reason": "Short justification",
-      "actionText": "Brief summary of action",
-      "targetEntityId": "optional ID if matched"
+      "actions": [
+        {
+          "intent": "ATTACK | USE_ITEM | TALK | TRADE | MOVE | UNKNOWN",
+          "actionText": "...",
+          "isFlavor": boolean,
+          "targetEntityId": "...",
+          "reason": "...",
+          "metadata": { "tradeType": "buy|sell", "itemName": "..." } // Only for TRADE
+        }
+      ],
+      "confidence": 0.0-1.0
     }
   `;
 
@@ -66,28 +97,44 @@ export async function classifyIntent(input: IntentClassifierInput): Promise<Inte
 
   try {
     const result = await callOllama({
-      model: MODEL_MAP.intentClassifier,
+      model: options?.modelOverride || MODEL_MAP.intentClassifier,
       system: systemPrompt,
       prompt: prompt,
       format: "json",
-      temperature: 0.1 // High determinism
+      temperature: 0.1, // High determinism
+      provider: options?.provider
     });
 
-    const output: IntentClassifierOutput = JSON.parse(result.text);
+    // Robust JSON extraction
+    const jsonMatch = result.text.match(/```json\s*([\s\S]*?)\s*```/) || result.text.match(/\{[\s\S]*\}/);
+    const jsonText = jsonMatch ? (jsonMatch[1] || jsonMatch[0]) : result.text;
+    const output: IntentClassifierOutput = JSON.parse(jsonText);
+
     return {
       ...output,
       _debug: {
         system: systemPrompt,
-        prompt: prompt
+        prompt: prompt,
+        provider: options?.provider || "ollama",
+        model: result.model
       }
     };
   } catch (error: any) {
-    console.error("[INTENT_CLASSIFIER] Error:", error.message);
+    console.error("[INTENT_CLASSIFIER] Error:", error.message, error.stack);
     return {
-      intent: "UNKNOWN",
+      actions: [{
+        intent: "UNKNOWN",
+        isFlavor: false,
+        reason: "Error during classification: " + error.message,
+        actionText: input.playerText.slice(0, 30)
+      }],
       confidence: 0,
-      reason: "Error during classification: " + error.message,
-      actionText: input.playerText.slice(0, 30)
+      _debug: {
+        system: systemPrompt,
+        prompt: prompt,
+        provider: options?.provider || "ollama",
+        model: "error"
+      }
     };
   }
 }
@@ -95,24 +142,29 @@ export async function classifyIntent(input: IntentClassifierInput): Promise<Inte
 /**
  * Maps the strict service intent back to the engine's ActionIntent type
  */
-export function mapToEngineIntent(
+export function mapToEngineIntents(
   serviceOutput: IntentClassifierOutput, 
   characterId: string
-): ActionIntent {
+): ActionIntent[] {
   const intentMap: Record<string, ActionIntent["intent"]> = {
     "ATTACK": "combat",
-    "USE_ITEM": "exploration", // Use item is often multi-purpose
+    "USE_ITEM": "exploration",
     "TALK": "social",
+    "TRADE": "trade",
     "MOVE": "movement",
     "UNKNOWN": "exploration"
   };
 
-  return {
+  return serviceOutput.actions.map(action => ({
     characterId,
-    intent: intentMap[serviceOutput.intent] || "exploration",
-    actionText: serviceOutput.actionText,
-    reason: serviceOutput.reason,
-    targetEntityId: serviceOutput.targetEntityId,
-    evaluation: serviceOutput.confidence > 0.7 ? "AUTO_ALLOW" : "REQUIRES_ROLL"
-  };
+    intent: intentMap[action.intent] || "exploration",
+    actionText: action.actionText,
+    reason: action.reason,
+    targetEntityId: action.targetEntityId,
+    isFlavor: action.isFlavor,
+    evaluation: action.intent === "TRADE" 
+      ? "TRADE_REQUESTED" 
+      : (action.isFlavor ? "AUTO_ALLOW" : "REQUIRES_ROLL"),
+    metadata: action.metadata
+  }));
 }

@@ -1,5 +1,5 @@
 import { callOllama } from "./ollamaClient";
-import { MODEL_MAP } from "./modelMap";
+import { MODEL_MAP, LLMProvider } from "./modelMap";
 import type { Memory } from "@/lib/types/game";
 import { EngineDirective } from "@/lib/game/promptEngine";
 
@@ -42,14 +42,19 @@ export interface WorldNarratorResult {
   };
 }
 
-export async function generateWorldNarration(gameState: any, input: WorldNarrationInput): Promise<WorldNarratorResult> {
+export async function generateWorldNarration(
+  gameState: any, 
+  input: WorldNarrationInput,
+  options?: { provider?: LLMProvider; modelOverride?: string }
+): Promise<WorldNarratorResult> {
   const prompt = compileWorldNarratorPrompt(gameState, input);
   
   try {
     const response = await callOllama({
-      model: MODEL_MAP.worldNarrator,
+      model: options?.modelOverride || MODEL_MAP.worldNarrator,
       prompt,
-      system: "You are a World Narrator. Describe outcomes based only on engine directives."
+      system: "You are a World Narrator. Describe outcomes based only on engine directives.",
+      provider: options?.provider
     });
     
     const jsonMatch = response.text.match(/\{[\s\S]*\}/);

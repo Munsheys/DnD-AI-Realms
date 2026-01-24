@@ -12,6 +12,8 @@ import type {
 import weaponsData from "@/lib/data/weapons.json";
 import spellsData from "@/lib/data/spells.json";
 import racesData from "@/lib/data/races.json";
+import classesData from "@/lib/data/classes.json";
+import referenceSeeds from "@/lib/data/reference-seeds.json";
 import { fetchFullReferenceDB } from "@/lib/db/reference";
 
 // Singleton instance with hybrid loading
@@ -27,16 +29,36 @@ export function getCommonReferenceDB(): CommonReferenceDB {
   if (!cachedReferenceDB) {
      // SYNC FALLBACK: Initial load from static JSON if DB remains unfetched
      // This ensures zero-latency for the first call while background sync happens
-     cachedReferenceDB = {
-        weapons: weaponsData as WeaponTemplate[],
-        spells: spellsData as SpellTemplate[],
+      cachedReferenceDB = {
+        weapons: (weaponsData as WeaponTemplate[]).concat(referenceSeeds.weapons as any[] || []),
+        spells: (spellsData as SpellTemplate[]).concat(referenceSeeds.spells as any[] || []),
         races: racesData as RaceTemplate[],
-        classes: [], 
-        armor: [], 
-        conditions: [], 
-        npcArchetypes: [],
-        enemyArchetypes: [],
-        backgrounds: []
+        classes: (classesData || []) as any[], 
+        armor: (referenceSeeds.armor as any[]) || [], 
+        conditions: (referenceSeeds.conditions as any[]) || [], 
+        npcArchetypes: (referenceSeeds.npcArchetypes as any[]) || [],
+        enemyArchetypes: (referenceSeeds.enemyArchetypes as any[]) || [],
+        backgrounds: [],
+        actions: (referenceSeeds.actions as any[]) || [],
+        damageTypes: (referenceSeeds.damageTypes as any[]) || [],
+        items: (referenceSeeds.items as any[]) || [],
+        npcs: [],
+        enemies: [],
+        inventory: [],
+        NPC: [],
+        ENEMY: [],
+        ITEM: [],
+        SPELL: [],
+        EFFECT: [],
+        AREA: [],
+        LOCATION: [],
+        QUEST: [],
+        PLAYER: [],
+        RACE: [],
+        CLASS: [],
+        ACTION: [],
+        DAMAGE_TYPE: [],
+        INVENTORY: []
       };
   }
   return cachedReferenceDB;
@@ -136,30 +158,36 @@ export function getReferenceDBSummary(service: "entityPopulator" | "ruleInterpre
   const filter = (item: any) => item.aiVisibility?.allowed && item.aiVisibility.services.includes(service);
 
   return {
-    weapons: db.weapons.filter(filter).map(w => ({
-        id: w.id,
-        name: w.name,
-        damage: w.damage,
-        actions: (w.actions || []).map(a => ({
-            name: a.name,
-            damage: (a.damageInstances || []).map(di => `${di.formula} ${di.type}`).join(" + "),
-            costs: (a.resourceCosts || []).map(rc => {
-                const isTiered = ["spell slot", "ki"].includes(rc.type.toLowerCase());
-                const levelStr = (isTiered && a.level !== undefined) ? ` (Level ${a.level})` : "";
-                return `${rc.amount} ${rc.type}${levelStr}`;
-            }).join(", ")
-        }))
-    })),
+    weapons: db.weapons.filter(filter).map(w => {
+        const resolvedActions = (w.weaponActions || []).map(actionId => 
+            db.actions.find(a => a.id === actionId)
+        ).filter((a): a is any => !!a);
+
+        return {
+            id: w.id,
+            name: w.name,
+            damage: w.damage,
+            actions: resolvedActions.map((a: any) => ({
+                name: a.name,
+                damage: (a.damageInstances || []).map((di: any) => `${di.formula} ${di.type}`).join(" + "),
+                costs: (a.resourceCosts || []).map((rc: any) => {
+                    const isTiered = ["spell slot", "ki"].includes(rc.type.toLowerCase());
+                    const levelStr = (isTiered && a.level !== undefined) ? ` (Level ${a.level})` : "";
+                    return `${rc.amount} ${rc.type}${levelStr}`;
+                }).join(", ")
+            }))
+        };
+    }),
     spells: db.spells.filter(filter).map(s => ({
         id: s.id,
         name: s.name,
         level: s.level,
-        damage: (s.damageInstances || []).map(di => 
+        damage: (s.damageInstances || []).map((di: any) => 
             `${di.formula} ${di.type}${di.context ? ` (${di.context})` : ""}`
         ).join(" + "),
         targeting: s.targeting ? `${s.targeting.scope}${s.targeting.count ? ` (${s.targeting.count})` : ""} ${s.targeting.targetType}` : undefined,
         duration: s.duration ? (s.duration.type === 'turns' ? `${s.duration.turns} turns` : s.duration.type) : undefined,
-        costs: (s.resourceCosts || []).map(rc => {
+        costs: (s.resourceCosts || []).map((rc: any) => {
             const isTiered = ["spell slot", "ki"].includes(rc.type.toLowerCase());
             const levelStr = (isTiered && s.level !== undefined) ? ` (Level ${s.level})` : "";
             return `${rc.amount} ${rc.type}${levelStr}`;
@@ -176,7 +204,8 @@ export function getReferenceDBSummary(service: "entityPopulator" | "ruleInterpre
         id: n.id, 
         name: n.name, 
         role: n.occupation, 
-        traits: n.personalityTraits
+        traits: n.personalityTraits,
+        stockInventoryId: n.stockInventoryId
     })),
     enemyArchetypes: db.enemyArchetypes.filter(filter).map(e => ({ 
         id: e.id, 

@@ -1,5 +1,5 @@
 import { callOllama } from "./ollamaClient";
-import { MODEL_MAP } from "./modelMap";
+import { MODEL_MAP, LLMProvider } from "./modelMap";
 import type { WorldEntity } from "@/lib/types/entity";
 import { getCommonReferenceDB, searchReferenceDB, getReferenceDBSummary } from "@/lib/game/commonReferenceDB";
 import { AIFlowStep } from "@/lib/types/aiTelemetry";
@@ -74,17 +74,21 @@ export interface EntityPopulationResult {
   };
 }
 
-export async function populateEntity(input: EntityPopulatorInput): Promise<EntityPopulationResult> {
+export async function populateEntity(
+  input: EntityPopulatorInput,
+  options?: { provider?: LLMProvider; modelOverride?: string }
+): Promise<EntityPopulationResult> {
   const prompt = compileEntityPopulatorPrompt(input);
   const startTime = Date.now();
   
   try {
     const response = await callOllama({
-      model: MODEL_MAP.entityPopulator,
+      model: options?.modelOverride || MODEL_MAP.entityPopulator,
       prompt,
       system: "You are a Content Filler. Output valid JSON segments.",
       format: "json",
-      temperature: 0.7 // A bit of creativity for flavor
+      temperature: 0.7, // A bit of creativity for flavor
+      provider: options?.provider
     });
     
     const proposal: EntityProposal = JSON.parse(response.text);

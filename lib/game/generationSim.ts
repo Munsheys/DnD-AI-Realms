@@ -16,8 +16,12 @@ import {
   Ability,
   CharacterStats,
   ItemRarity,
-  WeaponType
+  WeaponType,
+  BaseCharacterData
 } from "@/lib/types/entity";
+import { ShopType } from "@/lib/types/commonReference";
+import { calculateMaxHP, getHitDieValue } from "./characterSimUtils";
+import { getCommonReferenceDB } from "./commonReferenceDB";
 
 // ============================================================================
 // SIMULATION OPTIONS (With Manual Overrides)
@@ -35,7 +39,7 @@ export interface ItemSimOptions {
   manualDamageDiceCount?: number;
   manualDamageDiceValue?: number; // 4, 6, 8, 10, 12, 20
   manualDamageType?: string;
-  manualProperties?: ItemData["properties"]; // For things like "Finesse", "Light", "Heavy"
+  manualProperties?: string[]; // For things like "Finesse", "Light", "Heavy" (WeaponData only)
   manualSlot?: ItemData["slot"];
   manualSceneContext?: string; // Narrative context for AI generation
   
@@ -57,6 +61,7 @@ export interface CharacterSimOptions {
   // Manual Overrides
   manualStats?: CharacterStats;
   manualBackground?: BackgroundType;
+  manualOccupation?: string; // e.g. "merchant", "innkeeper"
   manualDescription?: string;
   manualGold?: number;
   manualXp?: number;
@@ -64,6 +69,7 @@ export interface CharacterSimOptions {
   manualSpellSlots?: Record<number, { current: number; max: number }>;
   manualInventoryIds?: string[]; // IDs of existing items or pre-simulation items
   manualAffinity?: Record<string, number>;
+  manualShopType?: ShopType;
 }
 
 export interface LocationSimOptions {
@@ -232,69 +238,30 @@ export function simulateItemGeneration(options: ItemSimOptions): WorldEntity & {
   const timestamp = Date.now();
   const id = `item-sim-${timestamp}-${Math.random().toString(36).substr(2, 5)}`;
   
+  // 0. Rarity handling with dynamic shift if context suggests high quality (e.g. Kings Chamber)
+  const baseDistribution: Record<string, number> = {
+    "common": 60,
+    "uncommon": 25,
+    "rare": 10,
+    "very_rare": 4,
+    "legendary": 1
+  };
+  
+  const qualityShift = options.manualSceneContext?.toLowerCase().includes("king") ? 0.8 : 0;
+  const rarity = (options.rarity as ItemRarity) || (getWeightedRandom(baseDistribution, qualityShift) as ItemRarity);
+
   // Manual Overrides or Defaults
-  let properties: ItemData["properties"] = options.manualProperties || {};
   let slot: ItemData["slot"] = options.manualSlot;
 
-  if (options.type === "weapon") {
-      if (!slot) slot = "mainHand";
-      
-      // Damage Logic: Construct XdY if manual counts provided
-      if (options.manualDamageDiceCount && options.manualDamageDiceValue) {
-          properties.damage = `${options.manualDamageDiceCount}d${options.manualDamageDiceValue}`;
-      } else if (!properties.damage && options.manualDamage) {
-          // Fallback to legacy string input if exists (though UI will use separate fields)
-          properties.damage = options.manualDamage; 
-      } else if (!properties.damage) {
-          properties.damage = getRandomDamage("martial");
-      }
-
-      if (!properties.damageType) {
-          properties.damageType = options.manualDamageType || "slashing";
-      }
-
-      // Handedness logic
-      if (options.manualHandedness === "two-handed") properties.twoHanded = true;
-      if (options.manualHandedness === "versatile") properties.versatile = true;
-      // "one-handed" is the implied default if neither is true
-
-      // Scaling logic (Adding to properties as ad-hoc, ideally schema handles this)
-      if (options.manualScaling) {
-          (properties as any).scaling = options.manualScaling; 
-      }
-
-      // Enchantment Logic
-      if (options.manualEnchantment !== undefined) {
-          properties.enchantmentLevel = options.manualEnchantment;
-      } else if (!properties.enchantmentLevel) {
-        if (options.rarity === "rare") properties.enchantmentLevel = 1;
-        if (options.rarity === "very rare") properties.enchantmentLevel = 2;
-        if (options.rarity === "legendary") properties.enchantmentLevel = 3;
-      }
-  } else if (options.type === "armor") {
-      if (!slot) slot = "armor";
-      if (!properties.armorClass) {
-          properties.armorClass = 11; // Default
-          if (options.rarity === "rare") properties.armorClass += 1;
-      }
-  }
+  // Note: weapon/armor types are no longer valid for ItemData.itemType
+  // This function now only generates generic items (consumable, tool, etc.)
+  // For weapons/armor, use dedicated generation functions or update the schema
 
   // DESCRIPTION LOGIC
   let description = options.manualDescription;
   if (!description) {
-      // AI Generation Logic (Mocked)
-      // Read properties to generate description
-      const propDesc = [];
-      if (properties.damage) propDesc.push(`dealing ${properties.damage} ${properties.damageType}`);
-      if (properties.twoHanded) propDesc.push("requiring two hands");
-      if (properties.versatile) propDesc.push("usable with one or two hands");
-      if (properties.heavy) propDesc.push("heavy");
-      if (properties.enchantmentLevel) propDesc.push(`enhanced with +${properties.enchantmentLevel} magic`);
-      
-      // Incorporate Scene Context if present
       const contextSnippet = options.manualSceneContext ? ` It is specific to the context: "${options.manualSceneContext}".` : "";
-      
-      description = `A ${options.rarity} ${options.type} ${propDesc.length > 0 ? `(${propDesc.join(", ")})` : ""} themed around ${options.theme}.${contextSnippet}`;
+      description = `A ${options.rarity} ${options.type} themed around ${options.theme}.${contextSnippet}`;
   }
 
   // Detect Spell Support (Scrolls/Magic Items)
@@ -310,15 +277,15 @@ export function simulateItemGeneration(options: ItemSimOptions): WorldEntity & {
     createdAt: timestamp,
     createdBy: "ai",
     status: "active",
-    persistence: "scene-local", // Items default to scene-local
+    persistence: "scene-local",
     lastModified: timestamp,
     data: {
       itemType: options.type,
       rarity: options.rarity,
+      weight: 1,
+      cost: 10,
       equipped: false,
       slot,
-      weaponType: options.manualWeaponCategory, // Simple/Martial
-      properties,
       spellId,
       isScroll,
       castLevel
@@ -330,8 +297,10 @@ export function simulateCharacterGeneration(options: CharacterSimOptions): World
   const timestamp = Date.now();
   const id = `${options.type}-sim-${timestamp}-${Math.random().toString(36).substr(2, 5)}`;
   
-  const race = options.race || "human";
-  const cls = options.class || "fighter";
+  // 0. Resolve Equal Random or Weighted Options
+  const db = getCommonReferenceDB();
+  const race = options.race || (Math.random() > 0.5 ? "human" : (db.races[Math.floor(Math.random() * db.races.length)]?.id || "human")) as Race;
+  const cls = options.class || (db.classes[Math.floor(Math.random() * db.classes.length)]?.id || "fighter") as Class;
 
   // Manual Stats vs Point Buy
   let stats: CharacterStats;
@@ -375,6 +344,9 @@ export function simulateCharacterGeneration(options: CharacterSimOptions): World
     }
   }
 
+  const hp = calculateMaxHP(cls, options.level, stats.con);
+  const hitDieType = getHitDieValue(cls);
+
   // Base Data used by Player, NPC and Enemy
   const baseData = {
       race,
@@ -382,8 +354,9 @@ export function simulateCharacterGeneration(options: CharacterSimOptions): World
       level: options.level,
       stats,
       baseStats,
-      hp: options.type === "enemy" ? (10 * options.level) : (8 * options.level),
-      maxHp: options.type === "enemy" ? (10 * options.level) : (8 * options.level),
+      hp,
+      maxHp: hp,
+      hitDieType,
       backstory,
       background: {
           type: bgType,
@@ -397,8 +370,18 @@ export function simulateCharacterGeneration(options: CharacterSimOptions): World
       weaponProficiencies: profs.weapons,
       armorProficiencies: cls === "fighter" ? ["light", "medium", "heavy"] : ["light"],
       spellSlots: options.manualSpellSlots || spellSlots,
-      inventoryId: `inv-sim-${timestamp}-${Math.random().toString(36).substr(2, 5)}`, // Simulated ID
+      inventoryId: `inv-sim-${timestamp}-${Math.random().toString(36).substr(2, 5)}`,
+      resourcesId: "", // To be linked after entity creation
       equippedIds: [],
+      equippedSlots: {},
+      restState: {
+        shortRestsAvailable: 2,
+        lastShortRest: 0,
+        lastLongRest: 0,
+        weaponActionCooldowns: {},
+        spellSlots: {},
+        hitDiceRemaining: options.level
+      },
       knownSpellIds: []
   };
 
@@ -420,6 +403,17 @@ export function simulateCharacterGeneration(options: CharacterSimOptions): World
       } as EnemyData
     };
   } else {
+    const occupation = options.manualOccupation || (options.type === "npc" ? cls : "");
+    const isMerchant = occupation.toLowerCase().includes("merchant") || !!options.manualShopType;
+    const stockInventoryId = isMerchant ? `inv-stock-${timestamp}-${Math.random().toString(36).substr(2, 5)}` : undefined;
+    const shopType = options.manualShopType || (isMerchant ? "general" : undefined);
+    
+    // Generate Stock if Merchant
+    let stock: any[] = [];
+    if (isMerchant && shopType) {
+        stock = generateMerchantStock(shopType as ShopType);
+    }
+
     return {
       id,
       type: "npc",
@@ -428,16 +422,61 @@ export function simulateCharacterGeneration(options: CharacterSimOptions): World
       createdAt: timestamp,
       createdBy: "ai",
       status: "active",
-      persistence: "scene-local",
+      persistence: "scene-local", // NPCs stick around the scene
       lastModified: timestamp,
       data: {
         ...baseData,
         relationship: "neutral",
         isAlive: true,
-        occupation: cls
+        occupation,
+        shopType,
+        stockInventoryId,
+        stock // Populated field
       } as NPCData
     };
   }
+}
+
+/**
+ * Helper to generate merchant stock based on shop type
+ */
+function generateMerchantStock(shopType: ShopType): any[] {
+    const db = getCommonReferenceDB();
+    const stockItems: any[] = [];
+    
+    // 1. Gather Candidate Items
+    let candidates: any[] = [];
+    
+    if (shopType === "blacksmith") {
+        candidates = [...db.weapons, ...db.armor];
+    } else if (shopType === "alchemist" || shopType === "doctor") {
+        candidates = [...db.items.filter(i => i.itemType === 'potion' || i.itemType === 'consumable' || i.itemType === 'tool')];
+    } else if (shopType === "general") {
+         candidates = [...db.items, ...db.campingSupplies];
+         // Add a few simple weapons
+         candidates.push(...db.weapons.filter(w => w.rarity === 'Common'));
+    } else {
+        // Fallback or other types -> detailed generic mix
+        candidates = [...db.items, ...db.campingSupplies];
+    }
+
+    if (candidates.length === 0) return [];
+
+    // 2. Select Random Items (3-8 items)
+    const count = 3 + Math.floor(Math.random() * 6);
+    for (let i = 0; i < count; i++) {
+        const item = candidates[Math.floor(Math.random() * candidates.length)];
+        // Avoid duplicates in simple list (optional, but good for variety)
+        if (stockItems.some(s => s.itemId === item.id)) continue;
+        
+        stockItems.push({
+            itemId: item.id,
+            price: item.cost || 10,
+            quantity: 1 + Math.floor(Math.random() * 5)
+        });
+    }
+
+    return stockItems;
 }
 
 export function simulatePlayerGeneration(options: PlayerSimOptions): WorldEntity & { data: PlayerData } {
@@ -472,8 +511,9 @@ export function simulatePlayerGeneration(options: PlayerSimOptions): WorldEntity
     class: options.class,
     level: options.level,
     stats: finalStats,
-    hp,
-    maxHp: hp,
+    hp: calculateMaxHP(options.class, options.level, finalStats.con),
+    maxHp: calculateMaxHP(options.class, options.level, finalStats.con),
+    hitDieType: getHitDieValue(options.class),
     
     // Narrative
     background: {
@@ -486,27 +526,24 @@ export function simulatePlayerGeneration(options: PlayerSimOptions): WorldEntity
     affinity: {}, // Player starts neutral usually
     
     xp: 0,
+    gold: options.manualGold !== undefined ? options.manualGold : 10,
     baseStats,
+    equippedIds: [],
     skills: options.manualSkills || Array.from(profs.skills),
     weaponProficiencies: profs.weapons,
     armorProficiencies: options.class === "fighter" ? ["light", "medium", "heavy"] : ["light"],
-    spellSlots: options.manualSpellSlots || (() => {
-        const slots: Record<number, { current: number; max: number }> = {};
-        const casterClasses = ["wizard", "sorcerer", "cleric", "druid", "bard", "warlock"];
-        if (casterClasses.includes(options.class)) {
-            for (let i = 1; i <= 4; i++) {
-                const requiredLevel = (i * 2) - 1;
-                if (options.level >= requiredLevel) {
-                    const count = i === 1 ? 4 : 2;
-                    slots[i] = { current: count, max: count };
-                }
-            }
-        }
-        return slots;
-    })(),
-    gold: options.manualGold !== undefined ? options.manualGold : 10,
-    inventoryId: `inv-player-${timestamp}`, // Placeholder ID
-    equippedIds: [],
+    spellSlots: {}, // To be populated by resources entity link
+    resourcesId: "", // Linked after entity creation
+    inventoryId: `inv-sim-${timestamp}-${Math.random().toString(36).substr(2, 5)}`,
+    equippedSlots: {},
+    restState: {
+      shortRestsAvailable: 2,
+      lastShortRest: 0,
+      lastLongRest: 0,
+      weaponActionCooldowns: {},
+      spellSlots: {},
+      hitDiceRemaining: options.level
+    },
     knownSpellIds: []
   };
 
@@ -659,4 +696,35 @@ export function simulateEffectGeneration(options: EffectSimOptions): WorldEntity
       mechanicalEffect: options.manualMechanicalEffect || "Advantage on next attack"
     }
   };
+}
+
+/**
+ * Weighted Random helper with dynamic shift support
+ */
+function getWeightedRandom(distribution: Record<string, number>, shift: number = 0): string {
+    const keys = Object.keys(distribution);
+    if (keys.length === 0) return "common";
+
+    // If shift is positive (e.g. 0.8 for a King's Chamber), we boost higher-tier weights
+    // We assume keys are sorted low to high rarity: common, uncommon, rare, very_rare, legendary
+    const rarityOrder = ["common", "uncommon", "rare", "very_rare", "legendary"];
+    const entries = keys.sort((a, b) => rarityOrder.indexOf(a) - rarityOrder.indexOf(b));
+    
+    let total = 0;
+    const weights = entries.map((key, i) => {
+        let w = distribution[key];
+        if (shift > 0) {
+            // Apply exponential boost to later indices
+            w = w * Math.pow(1 + shift, i);
+        }
+        total += w;
+        return w;
+    });
+
+    let r = Math.random() * total;
+    for (let i = 0; i < entries.length; i++) {
+        r -= weights[i];
+        if (r <= 0) return entries[i];
+    }
+    return entries[entries.length - 1];
 }

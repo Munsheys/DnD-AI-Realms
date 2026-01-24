@@ -23,6 +23,11 @@ export async function runInTransaction<T>(
   return await gamesDeps.runTransaction(db, action);
 }
 
+export async function createGame(gameState: GameState): Promise<void> {
+  const docRef = gamesDeps.doc(db, COLLECTION_NAME, gameState.campaignId);
+  await gamesDeps.setDoc(docRef, gameState);
+}
+
 export async function getGame(campaignId: string): Promise<GameState | null> {
   const docRef = gamesDeps.doc(db, COLLECTION_NAME, campaignId);
   const snap = await gamesDeps.getDoc(docRef);

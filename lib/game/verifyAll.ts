@@ -8,6 +8,8 @@ import { runVerificationPhase6 } from "./verificationPhase6";
 import { runVerificationPhase6_5 } from "./verificationPhase6_5";
 import { runVerificationPhase6_6 } from "./verificationPhase6_6";
 import { runVerificationPhase7 } from "./verificationPhase7";
+import { runVerificationPhase8 } from "./verificationPhase8";
+import { runVerificationPhase9 } from "./verificationPhase9";
 import { runSystemValidation } from "./systemValidation";
 import { runEngineTests } from "./testEngine";
 
@@ -61,6 +63,16 @@ async function runAll() {
     console.log("\n--- Phase 7 ---");
     const r7 = await runVerificationPhase7();
     r7.forEach(r => !r.success && failures.push(`Phase 7: ${r.name} - ${r.observed}`));
+
+    // Phase 8
+    console.log("\n--- Phase 8 ---");
+    const r8 = await runVerificationPhase8();
+    r8.forEach((r: any) => !r.success && failures.push(`Phase 8: ${r.name} - ${r.observed}`));
+
+    // Phase 9
+    console.log("\n--- Phase 9 ---");
+    const r9 = await runVerificationPhase9();
+    r9.forEach((r: any) => !r.success && failures.push(`Phase 9: ${r.name} - ${r.observed}`));
 
     // System Validation
     console.log("\n--- System Validation ---");

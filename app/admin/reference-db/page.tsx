@@ -10,7 +10,7 @@ import {
   ActionTemplate
 } from "@/lib/types/commonReference";
 import { subscribeToFullReferenceDB } from "@/lib/db/reference";
-import { EngineAIConfig } from "@/lib/types/engineConfig";
+import { EngineAIConfig, NESTED_ENGINE_CONFIG_EXPORT, EntityGenConfig } from "@/lib/types/engineConfig";
 import { subscribeToEngineConfig } from "@/lib/db/engineConfig";
 import { Search } from "lucide-react";
 
@@ -26,6 +26,9 @@ export default function AdminReferenceDBPage() {
     const [viewMode, setViewMode] = useState<"editor" | "form" | "ai-preview">("form");
     const [engineConfig, setEngineConfig] = useState<EngineAIConfig | null>(null);
     const [searchTerm, setSearchTerm] = useState("");
+    const [selectedItemTypeFilter, setSelectedItemTypeFilter] = useState<string | null>(null);
+
+    const ITEM_TYPES = ["weapon", "armor", "consumable", "tool", "quest", "accessory", "camping_supply"];
 
     // Mappings for DB lookups
     const DB_COLLECTION_MAPPING: Record<string, keyof CommonReferenceDB> = {
@@ -40,7 +43,8 @@ export default function AdminReferenceDBPage() {
         "NPC": "npcs",
         "ENEMY": "enemies",
         "INVENTORY": "inventory",
-        "DAMAGE_TYPE": "damageTypes"
+        "DAMAGE_TYPE": "damageTypes",
+        "CAMPING_SUPPLY": "items"
     };
 
     // Normalization Map: Normalize everything to the keys used in CommonReferenceDB
@@ -56,6 +60,29 @@ export default function AdminReferenceDBPage() {
         "SCENE_TEMPLATE": "bgTemplate", // Approximate match
         "ACTION": "action",
         "EFFECT": "condition"
+    };
+
+    const INHERITANCE_MAP: Record<string, string[]> = {
+        "WEAPON": ["ITEM"],
+        "ARMOR": ["ITEM"],
+    };
+
+    const ITEM_CATEGORIES_MAP: Record<string, string> = {
+        "POTION": "consumable",
+        "TOOL": "tool",
+        // CAMPING_SUPPLY removed (now distinct entity)
+        "CONSUMABLE": "consumable",
+        "QUEST_ITEM": "quest",
+        "ACCESSORY": "accessory",
+        "VEHICLE": "vehicle",
+        "MISC": "generic"
+    };
+
+    const ENTITY_GROUPS = {
+        "Items & Equipment": ["WEAPON", "ARMOR", "POTION", "TOOL", "CAMPING_SUPPLY", "CONSUMABLE", "QUEST_ITEM", "ACCESSORY", "MISC"],
+        "Characters & Entities": ["NPC", "ENEMY", "PLAYER"],
+        "Mechanics & World": ["SPELL", "ACTION", "RACE", "CLASS", "AREA", "LOCATION", "QUEST", "EFFECT", "DAMAGE_TYPE"],
+        "System Models": ["ITEM", "INVENTORY"]
     };
 
     // Reverse map for display (DB Key -> Config Key High Level)
@@ -75,7 +102,9 @@ export default function AdminReferenceDBPage() {
         spellScope: ["self", "single", "multiple", "all"],
         targetType: ["enemy", "ally", "any"],
         durationType: ["instantaneous", "turns"],
-        resourceType: ["action", "bonus action", "reaction", "spell slot"]
+        resourceType: ["action", "bonus action", "reaction", "spell slot"],
+        itemType: ["weapon", "armor", "consumable", "tool", "quest", "accessory", "camping_supply"],
+        shopType: ["blacksmith", "alchemist", "doctor", "general", "innkeeper", "magic_shop"]
     });
 
     const handleAddNewOption = (category: keyof typeof options, newVal: string) => {
@@ -145,25 +174,43 @@ export default function AdminReferenceDBPage() {
     const getList = () => {
         if (!db) return [];
         
+        let list = [];
         // 1. Try direct access (for simple keys)
-        if ((db as any)[activeType]) return (db as any)[activeType];
-
-        // 2. Try normalized access
-        const normalized = getNormalizedType(activeType);
-        
-        // Handle specific legacy mappings if getNormalizedType missed any or if strict mapping is needed
-        switch (normalized) {
-            case "weapon": return db.weapons;
-            case "armor": return db.armor;
-            case "spell": return db.spells;
-            case "race": return db.races;
-            case "class": return (db as any).classes || []; // Assuming classes exists or will exist
-            case "npcArchetype": return db.npcArchetypes;
-            case "enemyArchetype": return db.enemyArchetypes;
-            case "bgTemplate": return db.backgrounds; 
-            case "action": return db.actions;
-            default: return (db as any)[normalized] || [];
+        if ((db as any)[activeType]) {
+            list = (db as any)[activeType];
+        } else {
+            // 2. Try normalized access
+            const normalized = getNormalizedType(activeType);
+            
+            // Handle specific legacy mappings if getNormalizedType missed any or if strict mapping is needed
+            switch (normalized) {
+                case "weapon": list = db.weapons || []; break;
+                case "armor": list = db.armor || []; break;
+                case "spell": list = db.spells || []; break;
+                case "race": list = db.races || []; break;
+                case "class": list = (db as any).classes || []; break;
+                case "npcArchetype": list = db.npcArchetypes || []; break;
+                case "enemyArchetype": list = db.enemyArchetypes || []; break;
+                case "bgTemplate": list = db.backgrounds || []; break;
+                case "action": list = db.actions || []; break;
+                default: list = (db as any)[normalized] || []; break;
+            }
         }
+
+        // Apply itemType sub-filtering if activeType is ITEM (or its normalized forms)
+        if (activeType === "ITEM") {
+            if (selectedItemTypeFilter) {
+                list = list.filter((item: any) => item.itemType === selectedItemTypeFilter);
+            }
+        }
+
+        // Deduplicate by ID to prevent key collisions
+        const seen = new Set();
+        return list.filter((entity: any) => {
+            if (!entity.id || seen.has(entity.id)) return false;
+            seen.add(entity.id);
+            return true;
+        });
     };
 
     const handleSelect = (entity: any) => {
@@ -227,6 +274,12 @@ export default function AdminReferenceDBPage() {
                 services: ["entityPopulator"]
             }
         };
+
+        // If we have an itemType filter active, apply it to the new skeleton
+        if (activeType === "ITEM" && selectedItemTypeFilter) {
+            skeleton.itemType = selectedItemTypeFilter;
+        }
+
         // Add skeleton defaults based on templateType
         if (templateType === "weapon" || templateType === "ITEM") {
             skeleton.damage = "1d6";
@@ -249,6 +302,16 @@ export default function AdminReferenceDBPage() {
             skeleton.stats = { hp: 10, ac: 10, speed: 30 };
             skeleton.abilities = [];
             skeleton.actions = [];
+        } else if (templateType === "npcArchetype" || templateType === "NPC") {
+            skeleton.occupation = "Villager";
+            skeleton.personalityTraits = ["Friendly"];
+            skeleton.ideals = [];
+            skeleton.bonds = [];
+            skeleton.flaws = [];
+            skeleton.commonDialogue = ["Hello there!"];
+            // Optional: shopType and stockInventoryId are added if user fills them, 
+            // but we can init empty to hint structure if desired.
+            // skeleton.shopType = "general"; 
         } else if (templateType === "action" || templateType === "ACTION") {
             skeleton.targeting = { scope: "single", targetType: "enemy" };
             skeleton.duration = { type: "instantaneous" };
@@ -277,7 +340,7 @@ export default function AdminReferenceDBPage() {
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{label}</label>
                 </div>
                 <select 
-                    value={value} 
+                    value={value ?? ""} 
                     onChange={(e) => {
                         if (e.target.value === "ADD_NEW") {
                             const custom = prompt(`Enter new ${label}:`);
@@ -312,7 +375,7 @@ export default function AdminReferenceDBPage() {
             </div>
             <input 
                 type={type} 
-                value={value} 
+                value={value ?? (type === "number" ? 0 : "")} 
                 onChange={(e) => onChange(type === "number" ? parseFloat(e.target.value) : e.target.value)} 
                 className="bg-slate-900 border border-slate-700 rounded px-3 py-2 text-xs text-slate-200 outline-none focus:ring-1 focus:ring-blue-500"
             />
@@ -649,30 +712,31 @@ export default function AdminReferenceDBPage() {
         try {
             const data = JSON.parse(editData);
             
-            // Helper to update fields
+            // Helper to update fields with deep path support
             const updateField = (path: string, val: any) => {
-                const newData = { ...data };
+                const newData = JSON.parse(JSON.stringify(data));
                 const parts = path.split(".");
                 let current = newData;
                 for (let i = 0; i < parts.length - 1; i++) {
-                    if (!current[parts[i]]) current[parts[i]] = {};
-                    current = current[parts[i]];
+                    const part = parts[i];
+                    const nextPart = parts[i + 1];
+                    const isNextNumeric = !isNaN(Number(nextPart));
+                    if (!current[part]) {
+                        current[part] = isNextNumeric ? [] : {};
+                    }
+                    current = current[part];
                 }
                 current[parts[parts.length - 1]] = val;
                 setEditData(JSON.stringify(newData, null, 2));
             };
 
             // Get the specific Engine Config for this type
-            // activeType might be "weapon" (DB) or "WEAPON" (Config)
-            // We need to resolve it to the Config Key
             const normalizedActive = getNormalizedType(activeType);
             const configKey = Object.keys(TYPE_MAPPING).find(k => TYPE_MAPPING[k] === normalizedActive) || activeType.toUpperCase();
             
-            // Fallback if direct mapping fails, check if activeType itself exists in config (e.g. newly added types)
             const entityConfig = engineConfig?.configs[configKey] || engineConfig?.configs[activeType];
 
             if (!entityConfig) {
-                // Determine form by manual legacy mapping if config missing (fallback) or newly created types
                  return (
                     <div className="p-4 text-slate-400 italic">
                         No Engine Configuration found for "{activeType}". 
@@ -689,254 +753,363 @@ export default function AdminReferenceDBPage() {
                         <FormInput label="ID" value={data.id} onChange={(v) => updateField("id", v)} />
                      </div>
 
-                     {/* Dynamic Fields from Engine Config */}
-                     {entityConfig.fields.map((field) => {
-                         const fieldName = field.fieldName;
-                         const val = data[fieldName];
+                     {/* Sectioned Fields */}
+                     {(() => {
+                         const getParentFields = (currentConfig: any): any[] => {
+                             if (!currentConfig?.inheritsFrom) return [];
+                             const parentKey = currentConfig.inheritsFrom;
+                             const parentConfig = engineConfig?.configs[parentKey];
+                             if (!parentConfig) return [];
+                             return [...getParentFields(parentConfig), ...(parentConfig.fields || [])];
+                         };
+
+                         const parentFieldsList = getParentFields(entityConfig);
+                         // In our new schema, child config only contains added fields.
+                         const inheritedFields = parentFieldsList;
+                         const addedFields = entityConfig.fields;
                          
-                         if (fieldName === 'id') return null;
+                         // Derive parent keys for display
+                         const parentKeys = entityConfig.inheritsFrom ? [entityConfig.inheritsFrom] : [];
 
-                         if (field.isEntity && field.linkedEntityType) {
-                             const isArray = Array.isArray(val) || fieldName === 'actions'; // Actions are typically arrays
-                             // Fallback: If val is undefined but should be array, default to empty array
-                             const effectiveVal = isArray && !val ? [] : val;
+                         const renderField = (field: any, pathPrefix: string = "", dataContext: any = data) => {
+                             const fieldName = field.fieldName;
+                             const fullPath = pathPrefix ? `${pathPrefix}.${fieldName}` : fieldName;
+                             const val = dataContext[fieldName];
+                             
+                             if (fieldName === 'id') return null;
 
-                             if (isArray) {
-                                return (
-                                     <div key={fieldName} className="col-span-2 space-y-2 bg-slate-950/30 p-3 rounded border border-slate-800">
-                                         <div className="flex justify-between items-center mb-2">
-                                             <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{fieldName} (List of References)</label>
-                                             <button 
-                                                 onClick={() => {
-                                                     const current = effectiveVal || [];
-                                                     updateField(fieldName, [...current, ""]);
-                                                 }}
-                                                 className="text-[9px] font-black text-blue-400 hover:text-blue-300 uppercase"
-                                             >+ Add Ref</button>
-                                         </div>
-                                         {(effectiveVal || []).map((refId: any, idx: number) => (
-                                             <div key={idx} className="flex items-center gap-2">
-                                                 <input 
-                                                     value={typeof refId === 'string' ? refId : (refId.id || JSON.stringify(refId))} // Handle legacy objects if present
-                                                     onChange={(e) => {
-                                                         const n = [...effectiveVal];
-                                                         n[idx] = e.target.value;
-                                                         updateField(fieldName, n);
-                                                     }}
-                                                     className="flex-1 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 font-mono"
-                                                     placeholder="Entity ID"
-                                                 />
-                                                 <button
-                                                     onClick={() => setShowEntitySelector({ 
-                                                         open: true, 
-                                                         targetField: fieldName, 
-                                                         targetIndex: idx, 
-                                                         entityType: field.linkedEntityType! 
-                                                     })}
-                                                     className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs border border-slate-700"
-                                                 >
-                                                     🔍 Pick
-                                                 </button>
-                                                 <button 
-                                                     onClick={() => updateField(fieldName, effectiveVal.filter((_: any, i: number) => i !== idx))}
-                                                     className="text-slate-600 hover:text-red-400 p-1"
-                                                 >
-                                                     ✕
-                                                 </button>
-                                             </div>
-                                         ))}
-                                     </div>
-                                );
-                             } else {
-                                 // Single Entity Reference
+                             // [USER-REQUEST]: AI-sourced fields should be uneditable with reason/example
+                             if (field.source === "ai") {
                                  return (
-                                     <div key={fieldName} className="col-span-1">
-                                         <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">{fieldName}</label>
-                                         <div className="flex items-center gap-2">
-                                             <input 
-                                                 value={val || ""}
-                                                 onChange={(e) => updateField(fieldName, e.target.value)}
-                                                 className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-xs text-slate-200 font-mono"
-                                                 placeholder={`${field.linkedEntityType} ID`}
-                                             />
-                                             <button
-                                                 onClick={() => setShowEntitySelector({ 
-                                                     open: true, 
-                                                     targetField: fieldName, 
-                                                     entityType: field.linkedEntityType! 
-                                                 })}
-                                                 className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs border border-slate-700 font-bold"
-                                             >
-                                                 Pick
-                                             </button>
+                                     <div key={fullPath} className="col-span-2 relative overflow-hidden rounded-lg border border-amber-500/10 bg-amber-500/5 p-3">
+                                         <div className="flex items-center justify-between mb-2">
+                                             <label className="text-[10px] font-black text-amber-600 uppercase tracking-widest flex items-center gap-2">
+                                                 {fieldName}
+                                                 <span className="px-1.5 py-0.5 bg-amber-500/10 border border-amber-500/20 rounded text-[8px] text-amber-500 font-bold flex items-center gap-1">
+                                                     <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                                                     AI AUTO-GENERATED
+                                                 </span>
+                                             </label>
+                                         </div>
+                                         <div className="flex items-center gap-3">
+                                            <div className="flex-1 text-xs text-slate-400 font-mono bg-slate-950/50 p-2 rounded border border-dashed border-slate-800/50">
+                                                {val 
+                                                    ? (typeof val === 'object' ? JSON.stringify(val) : String(val)) 
+                                                    : <span className="text-slate-600 italic opacity-50">Value will be generated by AI at runtime...</span>
+                                                }
+                                            </div>
+                                            {field.description && (
+                                                <div className="w-1/3 text-[9px] text-amber-500/60 italic leading-tight border-l border-amber-500/10 pl-3">
+                                                    "{field.description}"
+                                                </div>
+                                            )}
                                          </div>
                                      </div>
                                  );
                              }
-                         }
 
-                         // --- SPECIALIZED EDITORS ---
-                         if (fieldName === 'description' || fieldName === 'backstory' || fieldName === 'personality' || fieldName === 'traits' || fieldName === 'savingThrows' || fieldName === 'properties' || fieldName === 'effects') {
-                             return (
-                                 <div key={fieldName} className="col-span-2">
-                                     <div className="flex items-center mb-1">
-                                         <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{fieldName}</label>
+                             // Recursive Nesting: Object
+                             if (field.type === 'object') {
+                                 return (
+                                     <div key={fullPath} className="col-span-2 space-y-3 bg-slate-950/20 p-4 rounded-lg border border-slate-800">
+                                         <div className="flex items-center gap-2 mb-1">
+                                             <div className="w-1.5 h-1.5 rounded-full bg-blue-500/50" />
+                                             <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{fieldName}</h3>
+                                             {field.description && <span className="text-[9px] text-slate-600 lowercase font-medium">({field.description})</span>}
+                                         </div>
+                                         <div className="grid grid-cols-2 gap-4">
+                                             {field.fields?.map((f: any) => renderField(f, fullPath, val || {}))}
+                                         </div>
                                      </div>
-                                     <textarea 
-                                         value={Array.isArray(val) ? val.join(", ") : (val || "")}
-                                         onChange={(e) => updateField(fieldName, Array.isArray(val) ? e.target.value.split(",").map((s: string) => s.trim()) : e.target.value)}
-                                         className="w-full bg-slate-900 border border-slate-700 rounded px-3 py-2 text-xs text-slate-200 h-24 resize-none focus:ring-1 focus:ring-blue-500"
+                                 );
+                             }
+
+                             // Recursive Nesting: List/Array of Objects
+                             if (field.type === 'list') {
+                                 return (
+                                     <div key={fullPath} className="col-span-2 space-y-4 bg-slate-950/20 p-4 rounded-lg border border-slate-800">
+                                         <div className="flex justify-between items-center border-b border-slate-800/50 pb-2 px-1">
+                                             <div className="flex items-center gap-2">
+                                                 <div className="w-1.5 h-1.5 rounded-full bg-amber-500/50" />
+                                                 <h3 className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{fieldName} (Collection)</h3>
+                                                 {field.description && <span className="text-[9px] text-slate-700 lowercase">({field.description})</span>}
+                                             </div>
+                                             <button 
+                                                 onClick={() => {
+                                                     const current = val || [];
+                                                     updateField(fullPath, [...current, {}]);
+                                                 }}
+                                                 className="text-[9px] font-black text-blue-400 hover:text-blue-300 uppercase transition-colors"
+                                             >+ Add Item</button>
+                                         </div>
+                                         <div className="space-y-3">
+                                            {(val || []).map((item: any, idx: number) => (
+                                                <div key={idx} className="p-4 bg-slate-900/40 rounded border border-slate-800/50 relative group">
+                                                     <button 
+                                                        onClick={() => updateField(fullPath, val.filter((_: any, i: number) => i !== idx))} 
+                                                        className="absolute top-2 right-2 text-slate-700 hover:text-red-500 text-[10px] opacity-10 group-hover:opacity-100 transition-all"
+                                                     >✕</button>
+                                                     <div className="grid grid-cols-2 gap-4">
+                                                        {field.fields?.map((f: any) => renderField(f, `${fullPath}.${idx}`, item))}
+                                                     </div>
+                                                </div>
+                                            ))}
+                                         </div>
+                                         {(!val || val.length === 0) && <div className="text-[10px] text-slate-700 italic px-2">No entries in {fieldName}.</div>}
+                                     </div>
+                                 );
+                             }
+
+                             if (field.isEntity && field.linkedEntityType) {
+                                 const isArray = Array.isArray(val) || fieldName === 'actions';
+                                 const effectiveVal = isArray && !val ? [] : val;
+
+                                 if (isArray) {
+                                    return (
+                                         <div key={fullPath} className="col-span-2 space-y-2 bg-slate-950/30 p-3 rounded border border-slate-800">
+                                             <div className="flex justify-between items-center mb-2">
+                                                 <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{fieldName} (References)</label>
+                                                 <button 
+                                                     onClick={() => {
+                                                         const current = effectiveVal || [];
+                                                         updateField(fullPath, [...current, ""]);
+                                                     }}
+                                                     className="text-[9px] font-black text-blue-400 hover:text-blue-300 uppercase"
+                                                 >+ Add Ref</button>
+                                             </div>
+                                             {(effectiveVal || []).map((refId: any, idx: number) => (
+                                                 <div key={idx} className="flex items-center gap-2">
+                                                     <input 
+                                                         value={typeof refId === 'string' ? refId : (refId.id || JSON.stringify(refId))}
+                                                         onChange={(e) => {
+                                                             const n = [...effectiveVal];
+                                                             n[idx] = e.target.value;
+                                                             updateField(fullPath, n);
+                                                         }}
+                                                         className="flex-1 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 font-mono"
+                                                         placeholder="Entity ID"
+                                                     />
+                                                     <button
+                                                         onClick={() => setShowEntitySelector({ 
+                                                             open: true, 
+                                                             targetField: fullPath, 
+                                                             targetIndex: idx, 
+                                                             entityType: field.linkedEntityType! 
+                                                         })}
+                                                         className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs border border-slate-700"
+                                                     >🔍 Pick</button>
+                                                     <button 
+                                                         onClick={() => updateField(fullPath, effectiveVal.filter((_: any, i: number) => i !== idx))}
+                                                         className="text-slate-600 hover:text-red-400 p-1"
+                                                     >✕</button>
+                                                 </div>
+                                             ))}
+                                         </div>
+                                    );
+                                 } else {
+                                     return (
+                                         <div key={fullPath} className="col-span-1">
+                                             <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1 block">{fieldName}</label>
+                                             <div className="flex items-center gap-2">
+                                                 <input 
+                                                     value={val || ""}
+                                                     onChange={(e) => updateField(fullPath, e.target.value)}
+                                                     className="flex-1 bg-slate-900 border border-slate-700 rounded px-3 py-2 text-xs text-slate-200 font-mono"
+                                                     placeholder={`${field.linkedEntityType} ID`}
+                                                 />
+                                                 <button
+                                                     onClick={() => setShowEntitySelector({ 
+                                                         open: true, 
+                                                         targetField: fullPath, 
+                                                         entityType: field.linkedEntityType! 
+                                                     })}
+                                                     className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-xs border border-slate-700 font-bold"
+                                                 >Pick</button>
+                                             </div>
+                                         </div>
+                                     );
+                                 }
+                             }
+
+                             if (fieldName === 'description' || fieldName === 'backstory' || fieldName === 'personality' || fieldName === 'traits' || fieldName === 'savingThrows' || fieldName === 'properties' || fieldName === 'effects') {
+                                 return (
+                                     <div key={fullPath} className="col-span-2">
+                                         <div className="flex items-center mb-1">
+                                             <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{fieldName}</label>
+                                         </div>
+                                         <textarea 
+                                             value={Array.isArray(val) ? val.join(", ") : (val || "")}
+                                             onChange={(e) => updateField(fullPath, Array.isArray(val) ? e.target.value.split(",").map((s: string) => s.trim()) : e.target.value)}
+                                             className="w-full bg-slate-900 border border-slate-700 rounded px-3 py-2 text-xs text-slate-200 h-24 resize-none focus:ring-1 focus:ring-blue-500"
+                                         />
+                                     </div>
+                                 );
+                             }
+
+                             if (fieldName === 'damage') return <div key={fullPath} className="col-span-1"><DamageInput label="Damage Dice" value={val} onChange={(v) => updateField(fullPath, v)} /></div>;
+                             
+                             if (fieldName === 'damageInstances') {
+                                 return (
+                                     <div key={fullPath} className="col-span-2 space-y-4 bg-slate-950/50 p-4 rounded-lg border border-slate-800">
+                                         <div className="flex justify-between items-center">
+                                             <h3 className="text-[10px] font-black text-blue-500 uppercase tracking-widest">{fieldName}</h3>
+                                             <button onClick={() => updateField(fullPath, [...(val || []), { formula: "1d6", type: "fire", context: "initial" }])} className="text-[9px] font-black text-blue-400 hover:text-blue-300 uppercase">+ Add Instance</button>
+                                         </div>
+                                         {(val || []).map((inst: any, idx: number) => (
+                                             <div key={idx} className="p-3 bg-slate-900/50 rounded border border-slate-800 space-y-3 relative">
+                                                 <button onClick={() => updateField(fullPath, val.filter((_: any, i: number) => i !== idx))} className="absolute top-2 right-2 text-slate-700 hover:text-red-500 text-[10px]">✕</button>
+                                                 <div className="grid grid-cols-2 gap-4">
+                                                     <DamageInput label="Formula" value={inst.formula} onChange={(v) => { const n = [...val]; n[idx].formula = v; updateField(fullPath, n); }} />
+                                                     <EditableSelect label="Type" value={inst.type} optionsList={options.damageType} category="damageType" onChange={(v) => { const n = [...val]; n[idx].type = v; updateField(fullPath, n); }} />
+                                                 </div>
+                                             </div>
+                                         ))}
+                                     </div>
+                                 );
+                             }
+  
+                             // Legacy Action Editor Logic - Only used if NOT an entity reference (fallback)
+                             if (fieldName === 'actions' && !field.isEntity) {
+                                return (
+                                    <div key={fullPath} className="col-span-2 space-y-4 bg-slate-950/40 p-4 rounded-lg border border-slate-800">
+                                        <div className="flex justify-between items-center">
+                                            <div className="flex items-center">
+                                                <h3 className="text-[10px] font-black text-amber-500 uppercase tracking-widest">{fieldName} (Inline)</h3>
+                                            </div>
+                                            <button 
+                                                onClick={() => {
+                                                    const current = val || [];
+                                                    updateField(fullPath, [...current, { name: "New Action", targeting: { scope: "single", targetType: "enemy" }, duration: { type: "instantaneous" }, resourceCosts: [{ type: "action", amount: 1 }], description: "" }]);
+                                                }}
+                                                className="text-[9px] font-bold text-amber-400 hover:text-amber-300 uppercase"
+                                            >+ Add Action</button>
+                                        </div>
+                                        {(val || []).map((action: any, idx: number) => (
+                                            <ActionEditor 
+                                                key={idx} 
+                                                action={action} 
+                                                onUpdate={(updated) => { const n = [...val]; n[idx] = updated; updateField(fullPath, n); }} 
+                                                onDelete={() => updateField(fullPath, val.filter((_: any, i: number) => i !== idx))}
+                                                availableGlobalActions={db?.actions}
+                                            />
+                                        ))}
+                                        {(!val || val.length === 0) && <div className="text-[10px] text-slate-700 italic">No actions defined.</div>}
+                                    </div>
+                                );
+                             }
+
+                              if (fieldName === 'resourceCosts' || field.type === 'resourceCosts') {
+                                  // Normalize to array format if it's an object
+                                  const normalizedCosts = Array.isArray(val) 
+                                    ? val 
+                                    : (val && typeof val === 'object')
+                                      ? Object.entries(val).map(([type, amount]) => ({ type, amount }))
+                                      : [];
+                                  
+                                  return (
+                                      <div key={fullPath} className="col-span-2">
+                                     <ResourceCostEditor costs={normalizedCosts} onChange={(v) => updateField(fullPath, v)} />
+                                      </div>
+                                  );
+                              }
+
+                             if (fieldName === 'targeting') {
+                                 return (
+                                     <div key={fullPath} className="col-span-2 grid grid-cols-2 gap-4 bg-slate-950/20 p-4 rounded-lg border border-slate-800">
+                                         <h3 className="col-span-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">Targeting</h3>
+                                         <EditableSelect label="Scope" value={val?.scope} optionsList={options.spellScope} category="spellScope" onChange={(v) => updateField(`${fullPath}.scope`, v)} />
+                                         <EditableSelect label="Target Types" value={val?.targetType} optionsList={options.targetType} category="targetType" onChange={(v) => updateField(`${fullPath}.targetType`, v)} />
+                                         {val?.scope === "multiple" && (
+                                             <div className="col-span-2">
+                                                 <FormInput label="Max Count" type="number" value={val?.count || 1} onChange={(v) => updateField(`${fullPath}.count`, v)} />
+                                             </div>
+                                         )}
+                                     </div>
+                                 );
+                             }
+
+                             if (fieldName === 'duration') {
+                                 return (
+                                     <div key={fullPath} className="col-span-2 grid grid-cols-2 gap-4 bg-slate-950/20 p-4 rounded-lg border border-slate-800">
+                                         <h3 className="col-span-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">Duration</h3>
+                                         <EditableSelect label="Type" value={val?.type} optionsList={options.durationType} category="durationType" onChange={(v) => updateField(`${fullPath}.type`, v)} />
+                                         {val?.type === "turns" && (
+                                             <FormInput label="Turns" type="number" value={val?.turns || 1} onChange={(v) => updateField(`${fullPath}.turns`, v)} />
+                                         )}
+                                     </div>
+                                 );
+                             }
+
+                             if (fieldName === 'type' || fieldName === 'weaponType' || fieldName === 'armorType') {
+                                 const list = activeType === "weapon" || activeType === "WEAPON" ? options.weaponType 
+                                            : activeType === "armor" || activeType === "ARMOR" ? options.armorType
+                                            : ["generic"];
+                                 return (
+                                     <div key={fullPath} className="col-span-1">
+                                         <EditableSelect label="Type" value={val} optionsList={list} category={fieldName === 'type' ? 'weaponType' : fieldName as any} onChange={(v) => updateField(fullPath, v)} />
+                                     </div>
+                                 );
+                             }
+                             if (fieldName === 'damageType') return <div key={fullPath} className="col-span-1"><EditableSelect label={fieldName} value={val} optionsList={options.damageType} category="damageType" onChange={(v) => updateField(fullPath, v)} /></div>;
+                             if (fieldName === 'school') return <div key={fullPath} className="col-span-1"><EditableSelect label={fieldName} value={val} optionsList={options.school} category="school" onChange={(v) => updateField(fullPath, v)} /></div>;
+                             if (fieldName === 'size') return <div key={fullPath} className="col-span-1"><EditableSelect label={fieldName} value={val} optionsList={options.size} category="size" onChange={(v) => updateField(fullPath, v)} /></div>;
+                             if (fieldName === 'shopType') return <div key={fullPath} className="col-span-1"><EditableSelect label={fieldName} value={val} optionsList={options.shopType} category="shopType" onChange={(v) => updateField(fullPath, v)} /></div>;
+
+                             const fieldInputType = typeof val === 'number' || ['cost', 'weight', 'ac', 'cr', 'speed', 'level', 'supplyValue'].includes(fieldName) ? "number" : "text";
+                             
+                             if (typeof val === 'boolean' || ['stealthDisadvantage', 'isElemental'].includes(fieldName)) {
+                                 return (
+                                    <div key={fullPath} className="col-span-1 flex items-center space-x-2 h-full mt-4">
+                                        <input type="checkbox" checked={val || false} onChange={(e) => updateField(fullPath, e.target.checked)} className="w-4 h-4 bg-slate-900 border-slate-700 rounded text-blue-600 focus:ring-blue-500" />
+                                        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{fieldName}</label>
+                                    </div>
+                                 );
+                             }
+
+                             return (
+                                 <div key={fullPath} className="col-span-1">
+                                     <FormInput 
+                                        label={fieldName} 
+                                        value={val} 
+                                        type={fieldInputType}
+                                        onChange={(v) => updateField(fullPath, v)} 
                                      />
                                  </div>
                              );
-                         }
-
-                         if (fieldName === 'damage') {
-                             return (
-                                 <div key={fieldName} className="col-span-1">
-                                     <DamageInput label="Damage Dice" value={val} onChange={(v) => updateField("damage", v)} />
-                                 </div>
-                             );
-                         }
-                         
-                         if (fieldName === 'damageInstances') {
-                             return (
-                                 <div key={fieldName} className="col-span-2 space-y-4 bg-slate-950/50 p-4 rounded-lg border border-slate-800">
-                                     <div className="flex justify-between items-center">
-                                         <div className="flex items-center">
-                                             <h3 className="text-[10px] font-black text-blue-500 uppercase tracking-widest">{fieldName}</h3>
-                                         </div>
-                                         <button 
-                                             onClick={() => {
-                                                 const current = val || [];
-                                                 updateField(fieldName, [...current, { formula: "1d6", type: "fire", context: "initial" }]);
-                                             }}
-                                             className="text-[9px] font-black text-blue-400 hover:text-blue-300 uppercase"
-                                         >+ Add Instance</button>
-                                     </div>
-                                     {(val || []).map((inst: any, idx: number) => (
-                                         <div key={idx} className="p-3 bg-slate-900/50 rounded border border-slate-800 space-y-3 relative">
-                                             <button onClick={() => updateField(fieldName, val.filter((_: any, i: number) => i !== idx))} className="absolute top-2 right-2 text-slate-700 hover:text-red-500 text-[10px]">✕</button>
-                                             <div className="grid grid-cols-2 gap-4">
-                                                 <DamageInput label="Formula" value={inst.formula} onChange={(v) => { const n = [...val]; n[idx].formula = v; updateField(fieldName, n); }} />
-                                                 <EditableSelect label="Type" value={inst.type} optionsList={options.damageType} category="damageType" onChange={(v) => { const n = [...val]; n[idx].type = v; updateField(fieldName, n); }} />
-                                                 <FormInput label="Context" value={inst.context} onChange={(v) => { const n = [...val]; n[idx].context = v; updateField(fieldName, n); }} />
-                                             </div>
-                                         </div>
-                                     ))}
-                                 </div>
-                             );
-                         }
-
-                         // Legacy Action Editor Logic - Only used if NOT an entity reference (fallback)
-                         if (fieldName === 'actions' && !field.isEntity) {
-                            return (
-                                <div key={fieldName} className="col-span-2 space-y-4 bg-slate-950/40 p-4 rounded-lg border border-slate-800">
-                                    <div className="flex justify-between items-center">
-                                        <div className="flex items-center">
-                                            <h3 className="text-[10px] font-black text-amber-500 uppercase tracking-widest">{fieldName} (Inline)</h3>
-                                        </div>
-                                        <button 
-                                            onClick={() => {
-                                                const current = val || [];
-                                                updateField(fieldName, [...current, { name: "New Action", targeting: { scope: "single", targetType: "enemy" }, duration: { type: "instantaneous" }, resourceCosts: [{ type: "action", amount: 1 }], description: "" }]);
-                                            }}
-                                            className="text-[9px] font-bold text-amber-400 hover:text-amber-300 uppercase"
-                                        >+ Add Action</button>
-                                    </div>
-                                    {(val || []).map((action: any, idx: number) => (
-                                        <ActionEditor 
-                                            key={idx} 
-                                            action={action} 
-                                            onUpdate={(updated) => { const n = [...val]; n[idx] = updated; updateField(fieldName, n); }} 
-                                            onDelete={() => updateField(fieldName, val.filter((_: any, i: number) => i !== idx))}
-                                            availableGlobalActions={db?.actions}
-                                        />
-                                    ))}
-                                    {(!val || val.length === 0) && <div className="text-[10px] text-slate-700 italic">No actions defined.</div>}
-                                </div>
-                            );
-                         }
-
-                         if (fieldName === 'resourceCosts') {
-                             return (
-                                 <div key={fieldName} className="col-span-2">
-                                     <ResourceCostEditor costs={val || []} onChange={(v) => updateField(fieldName, v)} />
-                                 </div>
-                             );
-                         }
-                         
-                        if (fieldName === 'targeting') {
-                            return (
-                                <div key={fieldName} className="col-span-2 grid grid-cols-2 gap-4 bg-slate-950/20 p-4 rounded-lg border border-slate-800">
-                                    <h3 className="col-span-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">Targeting</h3>
-                                    <EditableSelect label="Scope" value={val?.scope} optionsList={options.spellScope} category="spellScope" onChange={(v) => updateField("targeting.scope", v)} />
-                                    <EditableSelect label="Target Types" value={val?.targetType} optionsList={options.targetType} category="targetType" onChange={(v) => updateField("targeting.targetType", v)} />
-                                    {val?.scope === "multiple" && (
-                                        <div className="col-span-2">
-                                            <FormInput label="Max Count" type="number" value={val?.count || 1} onChange={(v) => updateField("targeting.count", v)} />
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        }
-
-                        if (fieldName === 'duration') {
-                             return (
-                                <div key={fieldName} className="col-span-2 grid grid-cols-2 gap-4 bg-slate-950/20 p-4 rounded-lg border border-slate-800">
-                                    <h3 className="col-span-2 text-[10px] font-black text-slate-500 uppercase tracking-widest">Duration</h3>
-                                    <EditableSelect label="Type" value={val?.type} optionsList={options.durationType} category="durationType" onChange={(v) => updateField("duration.type", v)} />
-                                    {val?.type === "turns" && (
-                                        <FormInput label="Turns" type="number" value={val?.turns || 1} onChange={(v) => updateField("duration.turns", v)} />
-                                    )}
-                                </div>
-                             );
-                        }
-                        
-                         if (fieldName === 'type' || fieldName === 'weaponType' || fieldName === 'armorType') {
-                             const list = activeType === "weapon" || activeType === "WEAPON" ? options.weaponType 
-                                        : activeType === "armor" || activeType === "ARMOR" ? options.armorType
-                                        : ["generic"];
-                             return (
-                                 <div key={fieldName} className="col-span-1">
-                                     <EditableSelect label="Type" value={val} optionsList={list} category={fieldName === 'type' ? 'weaponType' : fieldName as any} onChange={(v) => updateField(fieldName, v)} />
-                                 </div>
-                             );
-                         }
-                         if (fieldName === 'damageType') return <div key={fieldName} className="col-span-1"><EditableSelect label={fieldName} value={val} optionsList={options.damageType} category="damageType" onChange={(v) => updateField(fieldName, v)} /></div>;
-                         if (fieldName === 'school') return <div key={fieldName} className="col-span-1"><EditableSelect label={fieldName} value={val} optionsList={options.school} category="school" onChange={(v) => updateField(fieldName, v)} /></div>;
-                         if (fieldName === 'size') return <div key={fieldName} className="col-span-1"><EditableSelect label={fieldName} value={val} optionsList={options.size} category="size" onChange={(v) => updateField(fieldName, v)} /></div>;
-
-                         const inputType = typeof val === 'number' || fieldName === 'cost' || fieldName === 'weight' || fieldName === 'ac' || fieldName === 'cr' || fieldName === 'speed' || fieldName === 'level' ? "number" : "text";
-                         
-                         if (typeof val === 'boolean' || fieldName === 'stealthDisadvantage' || fieldName === 'isElemental') {
-                             return (
-                                <div key={fieldName} className="col-span-1 flex items-center space-x-2 h-full mt-4">
-                                    <input type="checkbox" checked={val || false} onChange={(e) => updateField(fieldName, e.target.checked)} className="w-4 h-4 bg-slate-900 border-slate-700 rounded text-blue-600 focus:ring-blue-500" />
-                                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{fieldName}</label>
-                                </div>
-                             );
-                         }
+                         };
 
                          return (
-                             <div key={fieldName} className="col-span-1">
-                                 <FormInput 
-                                    label={fieldName} 
-                                    value={val} 
-                                    type={inputType}
-                                    onChange={(v) => updateField(fieldName, v)} 
-                                 />
-                             </div>
-                         );
-                     })}
+                             <React.Fragment>
+                                {addedFields.length > 0 && (
+                                    <div className="col-span-2 grid grid-cols-2 gap-6 p-4 rounded-xl border border-blue-500/20 bg-blue-500/5 relative overflow-hidden">
+                                        <div className="absolute top-0 right-0 p-2 text-[8px] font-black text-blue-500/50 tracking-[0.2em] uppercase">Specialized Payload</div>
+                                        <h2 className="col-span-2 text-xs font-black text-blue-400 uppercase tracking-tighter flex items-center gap-2">
+                                            <div className="w-4 h-px bg-blue-500/30" /> Added Properties
+                                        </h2>
+                                         {addedFields.map(f => renderField(f))}
+                                    </div>
+                                )}
+                                
+                                {inheritedFields.length > 0 && (
+                                    <div className="col-span-2 grid grid-cols-2 gap-6 p-4 rounded-xl border border-slate-800 bg-slate-900/20 mt-4">
+                                        <h2 className="col-span-2 text-xs font-black text-slate-500 uppercase tracking-tighter flex items-center gap-2">
+                                            <div className="w-4 h-px bg-slate-800" /> Inherited Properties (from {parentKeys.join(", ")})
+                                        </h2>
+                                         {inheritedFields.map(f => renderField(f))}
+                                    </div>
+                                )}
 
-                     {/* Footer / Meta */}
-                    <div className="col-span-2 mt-6 pt-4 border-t border-slate-800">
-                        <div className="flex items-center space-x-2">
-                            <input type="checkbox" checked={data.aiVisibility?.allowed} onChange={(e) => updateField("aiVisibility.allowed", e.target.checked)} className="w-4 h-4 bg-slate-900 border-slate-700 rounded text-blue-600" />
-                            <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Visible to AI Services</label>
-                        </div>
-                    </div>
+                                 {addedFields.length === 0 && inheritedFields.length === 0 && entityConfig.fields.map(f => renderField(f))}
+                                
+                                <div className="col-span-2 mt-6 pt-4 border-t border-slate-800">
+                                    <div className="flex items-center space-x-2">
+                                        <input type="checkbox" checked={data.aiVisibility?.allowed} onChange={(e) => updateField("aiVisibility.allowed", e.target.checked)} className="w-4 h-4 bg-slate-900 border-slate-700 rounded text-blue-600" />
+                                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Visible to AI Services</label>
+                                    </div>
+                                </div>
+                             </React.Fragment>
+                         );
+                     })()}
                 </div>
             );
         } catch (e) {
@@ -976,22 +1149,36 @@ export default function AdminReferenceDBPage() {
                 summary.duration = data.duration.type === 'turns' ? `${data.duration.turns} turns` : data.duration.type;
             }
             if (data.resourceCosts) {
-                summary.costs = data.resourceCosts.map((rc: any) => {
-                    const isTiered = ["spell slot", "ki"].includes(rc.type.toLowerCase());
+                // Normalize to array format if it's an object
+                const costsArray = Array.isArray(data.resourceCosts)
+                    ? data.resourceCosts
+                    : Object.entries(data.resourceCosts).map(([type, amount]) => ({ type, amount }));
+                
+                summary.costs = costsArray.map((rc: any) => {
+                    const isTiered = ["spell slot", "ki"].includes(rc.type?.toLowerCase() || '');
                     const levelStr = (isTiered && data.level !== undefined) ? ` (Level ${data.level})` : "";
                     return `${rc.amount} ${rc.type}${levelStr}`;
                 }).join(", ");
             }
             if (data.actions) {
-                summary.actions = data.actions.map((a: any) => ({
-                    name: a.name,
-                    damage: (a.damageInstances || []).map((di: any) => `${di.formula} ${di.type}`).join(" + "),
-                    costs: (a.resourceCosts || []).map((rc: any) => {
-                        const isTiered = ["spell slot", "ki"].includes(rc.type.toLowerCase());
-                        const levelStr = (isTiered && a.level !== undefined) ? ` (Level ${a.level})` : "";
-                        return `${rc.amount} ${rc.type}${levelStr}`;
-                    }).join(", ")
-                }));
+                summary.actions = data.actions.map((a: any) => {
+                    // Normalize costs to array
+                    const costsArray = Array.isArray(a.resourceCosts)
+                        ? a.resourceCosts
+                        : (a.resourceCosts && typeof a.resourceCosts === 'object')
+                            ? Object.entries(a.resourceCosts).map(([type, amount]) => ({ type, amount }))
+                            : [];
+                    
+                    return {
+                        name: a.name,
+                        damage: (a.damageInstances || []).map((di: any) => `${di.formula || di.dice} ${di.type}`).join(" + "),
+                        costs: costsArray.map((rc: any) => {
+                            const isTiered = ["spell slot", "ki"].includes(rc.type?.toLowerCase() || '');
+                            const levelStr = (isTiered && a.level !== undefined) ? ` (Level ${a.level})` : "";
+                            return `${rc.amount} ${rc.type}${levelStr}`;
+                        }).join(", ")
+                    };
+                });
             }
             if (data.cr !== undefined) summary.cr = data.cr;
             if (data.occupation) summary.role = data.occupation;
@@ -1063,53 +1250,127 @@ export default function AdminReferenceDBPage() {
                                 />
                             </div>
                          </div>
-                         <div className="overflow-y-auto p-2 space-y-1">
-                            {(engineConfig 
-                                ? Object.values(engineConfig.configs).filter(c => c.allowReferenceDB !== false).map(c => c.entityType) 
-                                : ["WEAPON", "ARMOR", "SPELL", "RACE", "CLASS", "NPC", "ENEMY", "ACTION"]
-                             )
-                                .filter(t => t.toLowerCase().includes(searchTerm.toLowerCase()))
-                                .sort()
-                                .map(type => {
-                                    const normalized = getNormalizedType(type);
-                                    const isActive = activeType === type || activeType === normalized;
-                                    return (
-                                        <button 
-                                            key={type}
-                                            onClick={() => { setActiveType(type as any); setSelectedId(null); setIsEditing(false); }}
-                                            className={`w-full text-left px-3 py-2 text-[10px] font-bold uppercase rounded-lg transition-all flex justify-between items-center ${
-                                                isActive 
-                                                ? "bg-blue-600 text-white shadow-md shadow-blue-900/20" 
-                                                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"
-                                            }`}
+                <div className="flex-1 overflow-y-auto px-2 py-4 space-y-2">
+                    {(() => {
+                        const renderEntityTree = (configs: Record<string, EntityGenConfig>, depth = 0) => {
+                           // Use NESTED_ENGINE_CONFIG_EXPORT traversal
+                           return Object.values(configs).map((config) => {
+                                // Sub-Entities Logic
+                                const hasSubEntities = config.subEntities && Object.keys(config.subEntities).length > 0;
+                                const isGroupHeader = !config.allowReferenceDB && hasSubEntities; // Abstract container (e.g. CHARACTER, ITEM)
+
+                                // Determine normalized forms (legacy mix)
+                                const normalized = TYPE_MAPPING[config.entityType] || config.entityType.toLowerCase();
+                                const isPseudoItem = !!ITEM_CATEGORIES_MAP[config.entityType];
+
+                                const isActive = isPseudoItem 
+                                    ? activeType === "ITEM" && selectedItemTypeFilter === ITEM_CATEGORIES_MAP[config.entityType]
+                                    : activeType === config.entityType || activeType === normalized;
+
+                                // Filter check: If search term exists, check if self OR any children match.
+                                // Simple: check self. If group header, render if children exist.
+                                const matchesSearch = config.entityType.toLowerCase().includes(searchTerm.toLowerCase());
+                                // If group header and not matching, hide IF no matching children?
+                                // Let's keep it simple: Render the tree.
+                                
+                                return (
+                                    <div key={config.entityType} className="mb-1">
+                                        {/* Node */}
+                                        <button
+                                          onClick={() => {
+                                              if (config.allowReferenceDB) {
+                                                  // Selectable Entity
+                                                  if (isPseudoItem) {
+                                                      setActiveType("ITEM" as any);
+                                                      setSelectedItemTypeFilter(ITEM_CATEGORIES_MAP[config.entityType]);
+                                                  } else {
+                                                      setActiveType(config.entityType as any);
+                                                      setSelectedItemTypeFilter(null);
+                                                  }
+                                                  setSelectedId(null);
+                                                  setIsEditing(false);
+                                              }
+                                              // If group header, maybe toggle collapse? (Not implemented yet, defaulting to expanded)
+                                          }}
+                                          disabled={isGroupHeader} 
+                                          className={`
+                                              w-full text-left px-3 py-2 rounded-lg flex items-center justify-between group transition-all
+                                              ${isActive ? 'bg-blue-600 shadow-lg shadow-blue-900/20' : isGroupHeader ? '' : 'hover:bg-slate-900/50'}
+                                              ${isGroupHeader ? 'cursor-default' : ''}
+                                          `}
+                                          style={{ marginLeft: `${depth * 8}px` }}
                                         >
-                                            <span>{type}</span>
-                                            {isActive && <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+                                            <div className="flex items-center space-x-3">
+                                                <div className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]' : isGroupHeader ? 'bg-transparent border border-slate-600' : 'bg-slate-700 group-hover:bg-slate-500'}`} />
+                                                <span className={`text-[11px] uppercase tracking-wide font-bold ${isActive ? 'text-white' : isGroupHeader ? 'text-slate-500' : 'text-slate-400 group-hover:text-slate-200'}`}>
+                                                    {config.entityType}
+                                                </span>
+                                            </div>
+                                            {/* Count Badge */}
+                                            {!isGroupHeader && (
+                                                <span className={`text-[9px] font-mono ${isActive ? 'text-blue-200' : 'text-slate-700'}`}>
+                                                     {(db as any)?.[normalized]?.length ?? (db as any)?.items?.filter((i: any) => i.itemType === ITEM_CATEGORIES_MAP[config.entityType])?.length ?? ""}
+                                                </span>
+                                            )}
                                         </button>
-                                    );
-                                })
-                            }
-                             {/* Always show ACTION if not in engine-config and matches search */}
-                             {engineConfig && !engineConfig.configs["ACTION"] && "ACTION".toLowerCase().includes(searchTerm.toLowerCase()) && (
-                                  <button 
-                                     onClick={() => { setActiveType("ACTION"); setSelectedId(null); setIsEditing(false); }}
-                                     className={`w-full text-left px-3 py-2 text-[10px] font-bold uppercase rounded-lg transition-all ${activeType === "ACTION" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800"}`}
-                                 >
-                                     Global Actions
-                                 </button>
-                             )}
-                         </div>
+
+                                        {/* Children */}
+                                        {hasSubEntities && (
+                                            <div className="mt-1 space-y-1 relative"> 
+                                                {/* Connector Line */}
+                                                <div className="absolute left-[11px] top-0 bottom-2 w-px bg-slate-800/50" style={{ marginLeft: `${depth * 8}px` }}></div>
+                                                {renderEntityTree(config.subEntities!, depth + 1)}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                           });
+                        };
+
+                        return renderEntityTree(NESTED_ENGINE_CONFIG_EXPORT.configs);
+                    })()}
+                    </div>
                     </div>
 
+
                     <div className="flex-1 bg-slate-900 rounded-xl border border-slate-800 overflow-hidden flex flex-col">
-                        <div className="p-4 border-b border-slate-800 flex justify-between items-center bg-slate-950/20">
-                            <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest">{activeType}</h2>
-                            <button 
-                                onClick={handleCreateNew}
-                                className="px-2 py-1 bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 text-[9px] font-black uppercase rounded border border-blue-500/30 transition-all active:scale-95"
-                            >
-                                + Add {activeType}
-                            </button>
+                        <div className="p-4 border-b border-slate-800 bg-slate-950/20">
+                            <div className="flex justify-between items-center mb-3">
+                                <h2 className="text-xs font-black text-slate-400 uppercase tracking-widest">
+                                    {activeType === "ITEM" && selectedItemTypeFilter 
+                                        ? Object.keys(ITEM_CATEGORIES_MAP).find(k => ITEM_CATEGORIES_MAP[k] === selectedItemTypeFilter) || selectedItemTypeFilter
+                                        : activeType}
+                                </h2>
+                                <button 
+                                    onClick={handleCreateNew}
+                                    className="px-2 py-1 bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 text-[9px] font-black uppercase rounded border border-blue-500/30 transition-all active:scale-95"
+                                >
+                                    + Add {activeType === "ITEM" && selectedItemTypeFilter 
+                                        ? Object.keys(ITEM_CATEGORIES_MAP).find(k => ITEM_CATEGORIES_MAP[k] === selectedItemTypeFilter) || "ITEM"
+                                        : activeType}
+                                </button>
+                            </div>
+                            
+                            {/* ITEM Sub-filtering UI - Only show if NO specific category filter is active from sidebar (future-proofing) or if explicitly viewing all items */}
+                            {activeType === "ITEM" && !Object.values(ITEM_CATEGORIES_MAP).includes(selectedItemTypeFilter || "") && (
+                                <div className="flex flex-wrap gap-1.5 ">
+                                    <button 
+                                        onClick={() => setSelectedItemTypeFilter(null)}
+                                        className={`px-2 py-1 text-[8px] font-black uppercase rounded transition-all border ${!selectedItemTypeFilter ? "bg-slate-700 text-white border-slate-600" : "bg-slate-800/30 text-slate-500 border-slate-800 hover:text-slate-300"}`}
+                                    >
+                                        ALL
+                                    </button>
+                                    {ITEM_TYPES.map(type => (
+                                        <button 
+                                            key={type}
+                                            onClick={() => setSelectedItemTypeFilter(type)}
+                                            className={`px-2 py-1 text-[8px] font-black uppercase rounded transition-all border ${selectedItemTypeFilter === type ? "bg-blue-600/20 text-blue-400 border-blue-500/30" : "bg-slate-800/30 text-slate-500 border-slate-800 hover:text-slate-300"}`}
+                                        >
+                                            {type.replace('_', ' ')}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                         <div className="flex-1 overflow-y-auto">
                             {isLoading ? (
@@ -1169,7 +1430,7 @@ export default function AdminReferenceDBPage() {
                                         spellCheck={false}
                                     />
                                 ) : viewMode === "form" ? (
-                                    <div className="flex-1">
+                                    <div className="flex-1 overflow-y-auto pr-2">
                                         {renderFormEditor()}
                                     </div>
                                 ) : (

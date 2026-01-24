@@ -71,6 +71,8 @@ export default function LobbyPage({
         name: "Valen",
         race: "Human",
         class: "Fighter",
+        background: "soldier",
+        skills: ["athletics", "intimidation"],
         stats: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
       };
     } else if (type === "Wizard") {
@@ -78,6 +80,8 @@ export default function LobbyPage({
         name: "Elara",
         race: "Elf",
         class: "Wizard",
+        background: "sage",
+        skills: ["arcana", "history"],
         stats: { str: 8, dex: 14, con: 12, int: 16, wis: 12, cha: 10 },
       };
     } else {
@@ -85,6 +89,8 @@ export default function LobbyPage({
         name: "Garrett",
         race: "Halfling",
         class: "Rogue",
+        background: "urchin",
+        skills: ["stealth", "sleight of hand"],
         stats: { str: 10, dex: 16, con: 12, int: 12, wis: 10, cha: 14 },
       };
     }

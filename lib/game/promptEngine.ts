@@ -2,7 +2,7 @@ import { GameState, Memory } from "@/lib/types/game";
 import { WorldEntity, LocationData, isLocationEntity } from "@/lib/types/entity";
 import { getEntities, getEntitiesByType } from "./entityHelpers";
 
-export type EngineDirectiveType = "ACTION_REJECTED" | "COMBAT_TRIGGERED" | "GOAL_COMPLETED" | "SYSTEM_NOTE";
+export type EngineDirectiveType = "ACTION_REJECTED" | "COMBAT_TRIGGERED" | "GOAL_COMPLETED" | "SYSTEM_NOTE" | "TRADE_COMPLETED" | "TRADE_FAILED" | "COMBAT_ACTION";
 
 export interface EngineDirective {
   type: EngineDirectiveType;

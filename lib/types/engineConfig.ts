@@ -1,5 +1,9 @@
-export type GenerationSource = "engine" | "ai";
-export type AIAuthority = "SUGGEST_PLAYER" | "SUGGEST_ENGINE" | "FULL_AUTHORITY";
+export type GenerationSource = 'engine' | 'ai' | 'user';
+export type AIAuthority = 'FULL_AUTHORITY' | 'SUGGEST_PLAYER' | 'SUGGEST_ENGINE';
+
+export type EntityNode = EntityGenConfig & {
+  children: EntityNode[];
+};
 
 export interface FieldGenConfig {
   fieldName: string;
@@ -8,12 +12,17 @@ export interface FieldGenConfig {
   description?: string;
   isEntity?: boolean;
   linkedEntityType?: string; // e.g. "ACTION"
-  generationStrategy?: 'set' | 'custom_distribution';
+  generationStrategy?: 'set' | 'custom_distribution' | 'equal_random';
+  dynamicWeighting?: boolean; // If true, weights can shift based on scene quality/difficulty
   distribution?: Record<string, number>; // e.g. { "Common": 60, "Rare": 30 }
+  type?: 'string' | 'number' | 'boolean' | 'object' | 'list';
+  fields?: FieldGenConfig[]; // Used if type is 'object' or 'list'
 }
 
 export interface EntityGenConfig {
   entityType: string;
+  inheritsFrom?: string;
+  subEntities?: Record<string, EntityGenConfig>; // Structural nesting
   allowReferenceDB?: boolean; // If true, this type appears in the Admin Reference DB
   fields: FieldGenConfig[];
 }
@@ -22,188 +31,665 @@ export interface EngineAIConfig {
   version: number;
   lastUpdated: number;
   configs: Record<string, EntityGenConfig>; // entityType -> config
+  allowedProviders: {
+    ollama: boolean;
+    gemini: boolean;
+  };
+}
+
+const NESTED_CONFIGS: Record<string, EntityGenConfig> = {
+  // --- CHARACTER & SUB-TYPES ---
+  CHARACTER: {
+    entityType: "CHARACTER",
+    allowReferenceDB: false,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Character name" },
+      { fieldName: "hp", source: "engine", description: "Hit Points" },
+      { fieldName: "hitDieType", source: "engine", description: "Hit Die (e.g. 8 for d8)" },
+      { 
+        fieldName: "abilityScores", 
+        source: "engine", 
+        type: "object",
+        description: "Core physical and mental attributes",
+        fields: [
+          { fieldName: "strength", source: "engine", type: "number" },
+          { fieldName: "dexterity", source: "engine", type: "number" },
+          { fieldName: "constitution", source: "engine", type: "number" },
+          { fieldName: "intelligence", source: "engine", type: "number" },
+          { fieldName: "wisdom", source: "engine", type: "number" },
+          { fieldName: "charisma", source: "engine", type: "number" }
+        ]
+      },
+      {
+        fieldName: "skills",
+        source: "engine",
+        type: "list",
+        description: "Trained proficiencies",
+        fields: [
+          { fieldName: "skillName", source: "engine", type: "string" },
+          { fieldName: "bonus", source: "engine", type: "number" }
+        ]
+      },
+      { fieldName: "inventory", source: "ai", type: "list", description: "Personal items and equipment", fields: [{ fieldName: "itemName", source: "ai", description: "Name/Description of item" }, { fieldName: "quantity", source: "engine", type: "number" }] },
+      { fieldName: "gold", source: "engine", description: "Currency on hand" },
+      { fieldName: "encumbranceLimit", source: "engine", description: "Max carry weight" },
+      // Moved to Parent (v4.17.2)
+      { fieldName: "race", source: "engine", isEntity: true, linkedEntityType: "RACE", generationStrategy: "equal_random", description: "Character race reference - randomly selected from reference DB" },
+      { fieldName: "class", source: "engine", isEntity: true, linkedEntityType: "CLASS", generationStrategy: "equal_random", description: "Character class reference - randomly selected from reference DB" },
+      { fieldName: "background", source: "engine", isEntity: true, linkedEntityType: "BACKGROUND", generationStrategy: "equal_random", description: "Origin/Backstory template - randomly selected from reference DB" },
+      { fieldName: "level", source: "engine", description: "Character level (1-20)" },
+      { fieldName: "backstory", source: "ai", description: "Deep origin story for rule interpretation" },
+      { fieldName: "personality", source: "ai", description: "Traits, quirks, and mannerisms" },
+      { fieldName: "ac", source: "engine", description: "Armor Class (Natural or Equipped)" }
+    ],
+    subEntities: {
+      NPC: {
+        entityType: "NPC",
+        inheritsFrom: "CHARACTER",
+        allowReferenceDB: true,
+        fields: [
+          { fieldName: "occupation", source: "ai", description: "NPC trade or role" },
+          { fieldName: "shopType", source: "ai", type: "string", description: "Specialization (blacksmith, alchemist, doctor, etc)" },
+          { fieldName: "stockInventoryId", source: "engine", isEntity: true, linkedEntityType: "INVENTORY", description: "Specialized merchant stock inventory" },
+          { 
+            fieldName: "stock", 
+            source: "engine", 
+            type: "list", 
+            description: "Items available for trade, generated by engine from shop archetypes", 
+            fields: [
+              { fieldName: "itemId", source: "engine", isEntity: true, linkedEntityType: "ITEM", description: "Reference to the item" },
+              { fieldName: "price", source: "engine", type: "number", description: "Price in gold" },
+              { fieldName: "quantity", source: "engine", type: "number", description: "Amount available" }
+            ] 
+          }
+        ]
+      },
+      ENEMY: {
+        entityType: "ENEMY",
+        inheritsFrom: "CHARACTER",
+        allowReferenceDB: true,
+        fields: [
+          { fieldName: "threatLevel", source: "engine", description: "minion, standard, elite, boss" },
+          { fieldName: "cr", source: "engine", description: "Challenge Rating" },
+          { fieldName: "type", source: "engine", description: "beast, undead, humanoid, etc" },
+          { 
+            fieldName: "abilities", 
+            source: "engine", 
+            type: "list",
+            description: "Passive/Special abilities",
+            fields: [
+              { fieldName: "name", source: "ai", type: "string" },
+              { fieldName: "description", source: "ai", type: "string" }
+            ]
+          },
+          { 
+            fieldName: "actions", 
+            source: "engine", 
+            type: "list",
+            description: "Combat actions",
+            fields: [
+              { fieldName: "name", source: "ai", type: "string" },
+              { fieldName: "description", source: "ai", type: "string" }
+            ]
+          },
+          { fieldName: "description", source: "ai", description: "Physical appearance and behavior" }
+        ]
+      },
+      PLAYER: {
+        entityType: "PLAYER",
+        inheritsFrom: "CHARACTER",
+        allowReferenceDB: false,
+        fields: [
+          { 
+            fieldName: "restState", 
+            source: "engine", 
+            type: "object",
+            description: "Cooldowns and resources",
+            fields: [
+              { fieldName: "shortRests", source: "engine", type: "number" },
+              { fieldName: "longRestPending", source: "engine", type: "boolean" }
+            ]
+          }
+        ]
+      }
+    }
+  },
+
+  // --- ITEM & SUB-TYPES ---
+  ITEM: {
+    entityType: "ITEM",
+    allowReferenceDB: false, // Abstract base
+    fields: [
+      { fieldName: "name", source: "ai", description: "Item name" },
+      { fieldName: "itemType", source: "engine", description: "Broad category classifier" },
+      { fieldName: "rarity", source: "engine", generationStrategy: "custom_distribution", dynamicWeighting: true, description: "common to legendary" },
+      { fieldName: "weight", source: "engine", description: "Weight in lbs" },
+      { fieldName: "cost", source: "engine", description: "Value in gp" },
+      { fieldName: "description", source: "ai", description: "Flavor and physical description" }
+    ],
+    subEntities: {
+      // 1. EQUIPMENT
+      EQUIPMENT: {
+        entityType: "EQUIPMENT",
+        inheritsFrom: "ITEM",
+        allowReferenceDB: false, // Category container
+        fields: [
+          { fieldName: "isEquippable", source: "engine", generationStrategy: "set", description: "Logic tag" },
+          { fieldName: "slot", source: "engine", description: "Equipment slot (head, body, etc)" }
+        ],
+        subEntities: {
+            WEAPON: {
+                entityType: "WEAPON",
+                inheritsFrom: "EQUIPMENT",
+                allowReferenceDB: true,
+                fields: [
+                  { fieldName: "type", source: "engine", description: "simple, martial" },
+                  { fieldName: "category", source: "engine", description: "melee, ranged" },
+                  { fieldName: "damage", source: "engine", description: "Damage formula (e.g. 1d8)" },
+                  { fieldName: "damageType", source: "engine", isEntity: true, linkedEntityType: "DAMAGE_TYPE", description: "Damage category" },
+                  { fieldName: "properties", source: "engine", description: "finesse, light, heavy, etc" },
+                  { fieldName: "weaponActions", source: "engine", isEntity: true, linkedEntityType: "ACTION", description: "Special combat moves linked to this weapon" },
+                  { 
+                    fieldName: "specialAbility", 
+                    source: "engine", 
+                    type: "object", 
+                    description: "Unique item power",
+                    fields: [
+                      { fieldName: "name", source: "ai", description: "Ability name" },
+                      { fieldName: "uses", source: "engine", description: "Charges" }
+                    ]
+                  },
+                  {
+                    fieldName: "weaponTraits",
+                    source: "engine",
+                    type: "list",
+                    description: "List of structured traits",
+                    fields: [
+                      { fieldName: "traitName", source: "ai" },
+                      { fieldName: "bonus", source: "engine" }
+                    ]
+                  }
+                ]
+            },
+            ARMOR: {
+                entityType: "ARMOR",
+                inheritsFrom: "EQUIPMENT",
+                allowReferenceDB: true,
+                fields: [
+                  { fieldName: "type", source: "engine", description: "light, medium, heavy" },
+                  { fieldName: "ac", source: "engine", description: "Base AC or bonus" },
+                  { fieldName: "strengthRequirement", source: "engine", description: "Minimum STR to wear" },
+                  { fieldName: "stealthDisadvantage", source: "engine", description: "Does it hinder stealth?" }
+                ]
+            },
+            SHIELD: {
+                entityType: "SHIELD",
+                inheritsFrom: "EQUIPMENT",
+                allowReferenceDB: true,
+                fields: [
+                    { fieldName: "acBonus", source: "engine", description: "+2 AC standard" }
+                ]
+            },
+            AMULET: { entityType: "AMULET", inheritsFrom: "EQUIPMENT", allowReferenceDB: true, fields: [] },
+            CLOAK: { entityType: "CLOAK", inheritsFrom: "EQUIPMENT", allowReferenceDB: true, fields: [] },
+            CLOTHING: { entityType: "CLOTHING", inheritsFrom: "EQUIPMENT", allowReferenceDB: true, fields: [] },
+            FOOTWEAR: { entityType: "FOOTWEAR", inheritsFrom: "EQUIPMENT", allowReferenceDB: true, fields: [] },
+            HEADWEAR: { entityType: "HEADWEAR", inheritsFrom: "EQUIPMENT", allowReferenceDB: true, fields: [] },
+            HANDWEAR: { entityType: "HANDWEAR", inheritsFrom: "EQUIPMENT", allowReferenceDB: true, fields: [] },
+            INSTRUMENT: { entityType: "INSTRUMENT", inheritsFrom: "EQUIPMENT", allowReferenceDB: true, fields: [] },
+            RING: { entityType: "RING", inheritsFrom: "EQUIPMENT", allowReferenceDB: true, fields: [] }
+        }
+      },
+      
+      // 2. CONSUMABLES
+      CONSUMABLE: {
+        entityType: "CONSUMABLE",
+        inheritsFrom: "ITEM",
+        allowReferenceDB: false,
+        fields: [
+             { fieldName: "isConsumable", source: "engine", generationStrategy: "set", description: "Logic tag" },
+             { fieldName: "charges", source: "engine", description: "Uses before depletion" }
+        ],
+        subEntities: {
+             CAMPING_SUPPLY: {
+                entityType: "CAMPING_SUPPLY",
+                inheritsFrom: "CONSUMABLE",
+                allowReferenceDB: true,
+                fields: [
+                  { fieldName: "supplyValue", source: "engine", description: "Value for long rest" }
+                ]
+             },
+             POTION: {
+                entityType: "POTION",
+                inheritsFrom: "CONSUMABLE",
+                allowReferenceDB: true,
+                fields: [
+                  { fieldName: "effectType", source: "engine", description: "healing, buff, poison" },
+                  { fieldName: "diceFormula", source: "engine", description: "For healing/damage" }
+                ]
+             },
+             SCROLL: {
+                entityType: "SCROLL",
+                inheritsFrom: "CONSUMABLE",
+                allowReferenceDB: true,
+                fields: [
+                  { fieldName: "spellId", source: "engine", isEntity: true, linkedEntityType: "SPELL", description: "Stored spell" }
+                ]
+             },
+             AMMUNITION: { entityType: "AMMUNITION", inheritsFrom: "CONSUMABLE", allowReferenceDB: true, fields: [] },
+             COATING: { entityType: "COATING", inheritsFrom: "CONSUMABLE", allowReferenceDB: true, fields: [] },
+             ELIXIR: { entityType: "ELIXIR", inheritsFrom: "CONSUMABLE", allowReferenceDB: true, fields: [] }
+        }
+      },
+
+      // 3. MISC
+      MISC: {
+        entityType: "MISC",
+        inheritsFrom: "ITEM",
+        allowReferenceDB: false,
+        fields: [],
+        subEntities: {
+             BOOK: { entityType: "BOOK", inheritsFrom: "MISC", allowReferenceDB: true, fields: [] },
+             NOTE: { entityType: "NOTE", inheritsFrom: "MISC", allowReferenceDB: true, fields: [] },
+             VALUABLE: { entityType: "VALUABLE", inheritsFrom: "MISC", allowReferenceDB: true, fields: [] }
+        }
+      }
+    }
+  },
+
+  // --- OTHER ENTITIES (Flat) ---
+  ACTION: {
+    entityType: "ACTION",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Action name" },
+      { fieldName: "level", source: "engine", description: "Power tier (0-9)" },
+      { 
+        fieldName: "targeting", 
+        source: "engine", 
+        type: "object",
+        description: "Scope and target type",
+        fields: [
+          { fieldName: "scope", source: "engine", type: "string" },
+          { fieldName: "targetType", source: "engine", type: "string" },
+          { fieldName: "count", source: "engine", type: "number" }
+        ]
+      },
+      { 
+        fieldName: "duration", 
+        source: "engine", 
+        type: "object",
+        description: "instant, turns, or special",
+        fields: [
+          { fieldName: "type", source: "engine", type: "string" },
+          { fieldName: "turns", source: "engine", type: "number" }
+        ]
+      },
+      { 
+        fieldName: "damageInstances", 
+        source: "engine", 
+        type: "list",
+        description: "Damage formulas and types",
+        fields: [
+          { fieldName: "formula", source: "engine", type: "string" },
+          { fieldName: "type", source: "engine", isEntity: true, linkedEntityType: "DAMAGE_TYPE" }
+        ]
+      },
+      { 
+        fieldName: "resourceCosts", 
+        source: "engine", 
+        type: "list",
+        description: "action, bonus action, spell slot, etc",
+        fields: [
+          { fieldName: "type", source: "engine", type: "string" },
+          { fieldName: "amount", source: "engine", type: "number" }
+        ]
+      },
+      { fieldName: "charges", source: "engine", description: "Uses before recharge" },
+      { fieldName: "rechargeType", source: "engine", description: "short, long, unlimited" },
+      { fieldName: "description", source: "ai", description: "Mechanical and thematic description" }
+    ]
+  },
+  SPELL: {
+    entityType: "SPELL",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Spell name" },
+      { fieldName: "level", source: "engine", description: "Spell level (0-9)" },
+      { fieldName: "school", source: "engine", description: "abjuration, conjuration, etc" },
+      {
+        fieldName: "classes",
+        source: "engine",
+        type: "list",
+        description: "Learning classes",
+        fields: [
+          { fieldName: "className", source: "engine", type: "string", isEntity: true, linkedEntityType: "CLASS" }
+        ]
+      },
+      { fieldName: "castingTime", source: "engine", description: "action, bonus action, reaction" },
+      { fieldName: "range", source: "engine", description: "Distance or area" },
+      {
+        fieldName: "components",
+        source: "engine",
+        type: "list",
+        description: "V, S, M requirements",
+        fields: [
+          { fieldName: "tag", source: "engine", type: "string" }
+        ]
+      },
+      { 
+        fieldName: "duration", 
+        source: "engine", 
+        type: "object",
+        description: "instant, Concentration, etc",
+        fields: [
+          { fieldName: "type", source: "engine", type: "string" },
+          { fieldName: "concentration", source: "engine", type: "boolean" }
+        ]
+      },
+      { 
+        fieldName: "damageInstances", 
+        source: "engine", 
+        type: "list",
+        description: "Damage/Healing logic",
+        fields: [
+          { fieldName: "formula", source: "engine", type: "string" },
+          { fieldName: "type", source: "engine", isEntity: true, linkedEntityType: "DAMAGE_TYPE" }
+        ]
+      },
+      { 
+        fieldName: "targeting", 
+        source: "engine", 
+        type: "object",
+        description: "Who or what it hits",
+        fields: [
+          { fieldName: "scope", source: "engine", type: "string" },
+          { fieldName: "targetType", source: "engine", type: "string" },
+          { fieldName: "count", source: "engine", type: "number" }
+        ]
+      },
+      { fieldName: "description", source: "ai", description: "Spell effect description" }
+    ]
+  },
+  RACE: {
+    entityType: "RACE",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Race name" },
+      { fieldName: "size", source: "engine", description: "small, medium, large" },
+      { fieldName: "speed", source: "engine", description: "Base speed in feet" },
+      { 
+        fieldName: "abilityScoreIncrease", 
+        source: "engine", 
+        type: "object",
+        description: "Stat bonuses",
+        fields: [
+          { fieldName: "strength", source: "engine", type: "number" },
+          { fieldName: "dexterity", source: "engine", type: "number" },
+          { fieldName: "constitution", source: "engine", type: "number" },
+          { fieldName: "intelligence", source: "engine", type: "number" },
+          { fieldName: "wisdom", source: "engine", type: "number" },
+          { fieldName: "charisma", source: "engine", type: "number" }
+        ]
+      },
+      { 
+        fieldName: "traits", 
+        source: "ai", 
+        type: "list",
+        description: "Racial features",
+        fields: [
+          { fieldName: "traitName", source: "ai", type: "string" },
+          { fieldName: "description", source: "ai", type: "string" }
+        ]
+      },
+      { 
+        fieldName: "languages", 
+        source: "engine", 
+        type: "list",
+        description: "Common, Elvish, etc",
+        fields: [
+          { fieldName: "language", source: "engine", type: "string" }
+        ]
+      }
+    ]
+  },
+  CLASS: {
+    entityType: "CLASS",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Class name" },
+      { fieldName: "hitDie", source: "engine", description: "d6, d8, d10, d12" },
+      { 
+        fieldName: "primaryAbility", 
+        source: "engine", 
+        type: "list",
+        description: "Main stats",
+        fields: [
+          { fieldName: "stat", source: "engine", type: "string" }
+        ]
+      },
+      { 
+        fieldName: "savingThrows", 
+        source: "engine", 
+        type: "list",
+        description: "Proficient saves",
+        fields: [
+          { fieldName: "stat", source: "engine", type: "string" }
+        ]
+      },
+      { fieldName: "skillChoices", source: "engine", description: "Number of skills to pick" },
+      { 
+        fieldName: "availableSkills", 
+        source: "engine", 
+        type: "list",
+        description: "List of valid skills",
+        fields: [
+          { fieldName: "skillName", source: "engine", type: "string" }
+        ]
+      },
+      { 
+        fieldName: "startingEquipment", 
+        source: "engine", 
+        type: "list",
+        description: "Initial gear options",
+        fields: [
+          { fieldName: "itemId", source: "engine", type: "string", isEntity: true, linkedEntityType: "ITEM" },
+          { fieldName: "count", source: "engine", type: "number" }
+        ]
+      }
+    ]
+  },
+  BACKGROUND: {
+    entityType: "BACKGROUND",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Background name (e.g. Sage, Soldier)" },
+      { 
+        fieldName: "skillProficiencies", 
+        source: "engine", 
+        type: "list",
+        description: "Grant 2 skill proficiencies",
+        fields: [
+          { fieldName: "skill", source: "engine", type: "string" }
+        ]
+      },
+      { fieldName: "feature", source: "engine", description: "Special background feature name" },
+      { fieldName: "description", source: "ai", description: "Flavor text" }
+    ]
+  },
+  LOCATION: {
+    entityType: "LOCATION",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Location name" },
+      { fieldName: "dangerLevel", source: "engine", description: "1-10 combat risk" },
+      { fieldName: "difficultyRating", source: "engine", description: "1-10 skill challenge risk" },
+      { fieldName: "sceneType", source: "engine", description: "MAIN_PATH, BRANCH" },
+      { fieldName: "areaId", source: "engine", isEntity: true, linkedEntityType: "AREA", description: "Parent area reference" },
+      { fieldName: "goal", source: "ai", description: "Objective status and description" },
+      { 
+        fieldName: "features", 
+        source: "ai", 
+        type: "list",
+        description: "Interactable or notable scene elements",
+        fields: [
+          { fieldName: "featureName", source: "ai", type: "string" },
+          { fieldName: "description", source: "ai", type: "string" }
+        ]
+      },
+      { fieldName: "description", source: "ai", description: "Atmosphere and visuals" }
+    ]
+  },
+  AREA: {
+    entityType: "AREA",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Region name" },
+      { fieldName: "theme", source: "ai", description: "Visual/Atmospheric theme" },
+      { 
+        fieldName: "themeTags", 
+        source: "ai", 
+        type: "list",
+        description: "Descriptive keywords (dark, etc)",
+        fields: [
+          { fieldName: "tag", source: "ai", type: "string" }
+        ]
+      },
+      { fieldName: "isUnlocked", source: "engine", description: "Progression status" },
+      { fieldName: "description", source: "ai", description: "Broad region overview" }
+    ]
+  },
+  EFFECT: {
+    entityType: "EFFECT",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Effect/Condition name" },
+      { fieldName: "effectType", source: "engine", description: "buff, debuff, condition" },
+      { fieldName: "duration", source: "engine", description: "Turns or special" },
+      { 
+        fieldName: "mechanicalEffect", 
+        source: "engine", 
+        type: "object",
+        description: "Rule-based modifier details",
+        fields: [
+          { fieldName: "modType", source: "engine", type: "string" }, // bonus, penalties
+          { fieldName: "stat", source: "engine", type: "string" }, // ac, speed, str, etc
+          { fieldName: "value", source: "engine", type: "number" }
+        ]
+      },
+      { fieldName: "description", source: "ai", description: "Visual/Feeling of the effect" }
+    ]
+  },
+  QUEST: {
+    entityType: "QUEST",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Quest title" },
+      { fieldName: "difficulty", source: "engine", description: "easy, medium, hard, deadly" },
+      { 
+        fieldName: "objectives", 
+        source: "ai", 
+        type: "list",
+        description: "List of steps/goals",
+        fields: [
+          { fieldName: "objective", source: "ai", type: "string" },
+          { fieldName: "status", source: "engine", type: "string" } // pending, completed
+        ]
+      },
+      { 
+        fieldName: "rewards", 
+        source: "engine", 
+        type: "list",
+        description: "XP, Gold, or Item references",
+        fields: [
+          { fieldName: "type", source: "engine", type: "string" }, // xp, gold, item
+          { fieldName: "amount", source: "engine", type: "number" },
+          { fieldName: "itemId", source: "engine", type: "string", isEntity: true, linkedEntityType: "ITEM" }
+        ]
+      },
+      { fieldName: "description", source: "ai", description: "Lore context for the quest" }
+    ]
+  },
+  DAMAGE_TYPE: {
+    entityType: "DAMAGE_TYPE",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "ai", description: "Damage category name" },
+      { fieldName: "isElemental", source: "engine", description: "physical vs magical/elemental" },
+      { fieldName: "resistanceMultiplier", source: "engine", description: "Standard resistance mod (e.g. 0.5)" },
+      { fieldName: "description", source: "ai", description: "Flavor text" }
+    ]
+  },
+  RESOURCES: {
+    entityType: "RESOURCES",
+    allowReferenceDB: false,
+    fields: [
+      { fieldName: "ownerId", source: "engine", description: "Character entity ID" },
+      { 
+        fieldName: "combatResources", 
+        source: "engine", 
+        type: "object",
+        description: "Action, Bonus Action, Reaction tracking",
+        fields: [
+          { fieldName: "action", source: "engine", type: "object", fields: [
+            { fieldName: "current", source: "engine", type: "number" },
+            { fieldName: "max", source: "engine", type: "number" }
+          ]},
+          { fieldName: "bonusAction", source: "engine", type: "object", fields: [
+            { fieldName: "current", source: "engine", type: "number" },
+            { fieldName: "max", source: "engine", type: "number" }
+          ]},
+          { fieldName: "reaction", source: "engine", type: "object", fields: [
+            { fieldName: "current", source: "engine", type: "number" },
+            { fieldName: "max", source: "engine", type: "number" }
+          ]}
+        ]
+      },
+      { fieldName: "spellSlots", source: "engine", type: "object", description: "Regular spell slots (long rest)" },
+      { fieldName: "warlockSpellSlots", source: "engine", type: "object", description: "Warlock spell slots (short rest)" },
+      { fieldName: "classFeatureResources", source: "engine", type: "object", description: "Class-specific resources" },
+      { fieldName: "hitDice", source: "engine", type: "object", description: "Hit Dice (short rest recovery)" }
+    ]
+  },
+  CLASS_FEATURE_RESOURCE: {
+    entityType: "CLASS_FEATURE_RESOURCE",
+    allowReferenceDB: true,
+    fields: [
+      { fieldName: "name", source: "user", description: "Resource name (e.g., 'Arcane Recovery')" },
+      { fieldName: "className", source: "user", description: "Required class (wizard, bard, monk, etc.)" },
+      { fieldName: "minLevel", source: "user", description: "Minimum character level required" },
+      { fieldName: "maxChargesFormula", source: "user", description: "Formula for max charges (e.g., 'level/2', 'charisma_mod')" },
+      { fieldName: "rechargeType", source: "user", description: "When it recharges: short_rest, long_rest, turn, dawn" },
+      { fieldName: "description", source: "ai", description: "What the resource does and how it's used" },
+      { fieldName: "mechanicalEffect", source: "user", description: "Game rule effect (e.g., 'restore spell slots')" }
+    ]
+  }
+};
+
+export const NESTED_ENGINE_CONFIG_EXPORT = {
+    version: 2,
+    lastUpdated: Date.now(),
+    configs: NESTED_CONFIGS
+};
+
+// Flatten utility for backwards compatibility
+const flattenConfigs = (configs: Record<string, EntityGenConfig>): Record<string, EntityGenConfig> => {
+   let flat: Record<string, EntityGenConfig> = {};
+   for (const key in configs) {
+       flat[key] = configs[key];
+       if (configs[key].subEntities) {
+           flat = { ...flat, ...flattenConfigs(configs[key].subEntities!) };
+       }
+   }
+   return flat;
 }
 
 export const DEFAULT_ENGINE_CONFIG: EngineAIConfig = {
-  version: 1,
+  version: 2,
   lastUpdated: Date.now(),
-  configs: {
-    NPC: {
-      entityType: "NPC",
-      allowReferenceDB: true,
-      fields: [
-        { fieldName: "hp", source: "engine", description: "Hit points calculated from level/con" },
-        { fieldName: "stats", source: "engine", description: "D&D Ability scores" },
-        { fieldName: "race", source: "engine", description: "Character race" },
-        { fieldName: "class", source: "engine", description: "Character class" },
-        { fieldName: "name", source: "ai", description: "Thematic NPC name" },
-        { fieldName: "backstory", source: "ai", description: "Generated origin story" },
-        { fieldName: "personality", source: "ai", description: "Traits and quirks" },
-        { fieldName: "inventoryId", source: "engine", isEntity: true, linkedEntityType: "INVENTORY", description: "Reference to Inventory Entity" }
-      ]
-    },
-    ENEMY: {
-      entityType: "ENEMY",
-      allowReferenceDB: true,
-      fields: [
-        { fieldName: "ac", source: "engine", description: "Armor class" },
-        { fieldName: "hp", source: "engine", description: "Max health" },
-        { fieldName: "stats", source: "engine", description: "Combat stats" },
-        { fieldName: "threatLevel", source: "engine", description: "Minion/Elite/Boss" },
-        { fieldName: "name", source: "ai", description: "Enemy name" },
-        { fieldName: "abilities", source: "ai", description: "Thematic combat moves" },
-        { fieldName: "inventoryId", source: "engine", isEntity: true, linkedEntityType: "INVENTORY", description: "Reference to Inventory Entity" }
-      ]
-    },
-    ITEM: {
-      entityType: "ITEM",
-      allowReferenceDB: true,
-      fields: [
-        { fieldName: "rarity", source: "engine", description: "Mechanical rarity tier" },
-        { fieldName: "itemType", source: "engine", description: "Gem/Key/Tool/etc" },
-        { fieldName: "weight", source: "engine", description: "Weight in lbs" },
-        { fieldName: "cost", source: "engine", description: "Value in gp" },
-        { fieldName: "name", source: "ai", description: "Item name" },
-        { fieldName: "description", source: "ai", description: "Flavor text" }
-      ]
-    },
-    WEAPON: {
-      entityType: "WEAPON",
-      allowReferenceDB: true,
-      fields: [
-        { fieldName: "rarity", source: "engine", description: "Mechanical rarity tier" },
-        { fieldName: "type", source: "engine", description: "Simple/Martial" },
-        { fieldName: "category", source: "engine", description: "Melee/Ranged" },
-        { fieldName: "damage", source: "engine", description: "Damage dice (e.g. 1d8)" },
-        { fieldName: "damageType", source: "engine", isEntity: true, linkedEntityType: "DAMAGE_TYPE", description: "Slashing/Piercing/etc" },
-        { fieldName: "properties", source: "engine", description: "Light/Finesse/Heavy" },
-        { fieldName: "cost", source: "engine", description: "Value in gp" },
-        { fieldName: "weight", source: "engine", description: "Weight in lbs" },
-        { fieldName: "actions", source: "engine", aiAuthority: "SUGGEST_ENGINE", isEntity: true, linkedEntityType: "ACTION", description: "Child Action Entities" },
-        { fieldName: "name", source: "ai", description: "Weapon name" },
-        { fieldName: "description", source: "ai", description: "Flavor/Lore" }
-      ]
-    },
-    ARMOR: {
-      entityType: "ARMOR",
-      allowReferenceDB: true,
-      fields: [
-        { fieldName: "rarity", source: "engine", description: "Mechanical rarity tier" },
-        { fieldName: "type", source: "engine", description: "Light/Medium/Heavy/Shield" },
-        { fieldName: "ac", source: "engine", description: "Armor Class value" },
-        { fieldName: "strengthRequirement", source: "engine", description: "Min STR score" },
-        { fieldName: "stealthDisadvantage", source: "engine", description: "True/False" },
-        { fieldName: "cost", source: "engine", description: "Value in gp" },
-        { fieldName: "weight", source: "engine", description: "Weight in lbs" },
-        { fieldName: "name", source: "ai", description: "Armor name" },
-        { fieldName: "description", source: "ai", description: "Visual description" }
-      ]
-    },
-    SPELL: {
-      entityType: "SPELL",
-      allowReferenceDB: true,
-      fields: [
-        { fieldName: "level", source: "engine", description: "Spell level" },
-        { fieldName: "school", source: "engine", description: "Magic school" },
-        { fieldName: "classes", source: "engine", description: "Class lists" },
-        { fieldName: "resourceCosts", source: "engine", description: "Slots or points" },
-        { fieldName: "name", source: "ai", description: "Spell name" },
-        { fieldName: "description", source: "ai", description: "Thematic description" },
-        { fieldName: "damageInstances", source: "engine", description: "Damage Logic" },
-        { fieldName: "targeting", source: "engine", description: "Targeting Logic" },
-        { fieldName: "duration", source: "engine", description: "Duration Logic" }
-      ]
-    },
-    LOCATION: {
-      entityType: "LOCATION",
-      allowReferenceDB: false,
-      fields: [
-        { fieldName: "dangerLevel", source: "engine", description: "Combat probability" },
-        { fieldName: "difficultyRating", source: "engine", description: "Mechanical difficulty" },
-        { fieldName: "sceneType", source: "engine", description: "Main path vs branch" },
-        { fieldName: "name", source: "ai", description: "Location name" },
-        { fieldName: "features", source: "ai", description: "Atmospheric elements" },
-        { fieldName: "goal", source: "ai", description: "Thematic objective" }
-      ]
-    },
-    QUEST: {
-      entityType: "QUEST",
-      allowReferenceDB: false,
-      fields: [
-        { fieldName: "difficulty", source: "engine", description: "Challenge tier" },
-        { fieldName: "rewards", source: "engine", description: "Gold/XP/Items" },
-        { fieldName: "objectives", source: "ai", description: "Thematic steps" }
-      ]
-    },
-    EFFECT: {
-      entityType: "EFFECT",
-      allowReferenceDB: true,
-      fields: [
-        { fieldName: "duration", source: "engine", description: "Turn duration" },
-        { fieldName: "effectType", source: "engine", description: "Buff/Debuff/Condition" },
-        { fieldName: "mechanicalEffect", source: "ai", description: "Technical implementation details" }
-      ]
-    },
-    PLAYER: {
-      entityType: "PLAYER",
-      allowReferenceDB: false,
-      fields: [
-        { fieldName: "stats", source: "engine", description: "Primary ability scores" },
-        { fieldName: "hp", source: "engine", description: "HP calculation" },
-        { fieldName: "name", source: "ai", description: "Character name" },
-        { fieldName: "backstory", source: "ai", description: "In-depth origin story" },
-        { fieldName: "inventoryId", source: "engine", isEntity: true, linkedEntityType: "INVENTORY", description: "Reference to Inventory Entity" }
-      ]
-    },
-    AREA: {
-      entityType: "AREA",
-      allowReferenceDB: false,
-      fields: [
-        { fieldName: "isUnlocked", source: "engine", description: "Progression lock" },
-        { fieldName: "name", source: "ai", description: "Region name" },
-        { fieldName: "theme", source: "ai", description: "Atmospheric theme" }
-      ]
-    },
-    SCENE_TEMPLATE: {
-      entityType: "SCENE_TEMPLATE",
-      allowReferenceDB: true, // Sometimes useful to have templates
-      fields: [
-        { fieldName: "difficultyRange", source: "engine", description: "Min/Max challenge" },
-        { fieldName: "baseDescription", source: "ai", description: "Template layout fluff" }
-      ]
-    },
-    ACTION: {
-      entityType: "ACTION",
-      allowReferenceDB: true,
-      fields: [
-        { fieldName: "name", source: "ai", aiAuthority: "FULL_AUTHORITY", description: "Action name" },
-        { fieldName: "description", source: "ai", aiAuthority: "FULL_AUTHORITY", description: "Thematic description" },
-        { fieldName: "level", source: "engine", aiAuthority: "SUGGEST_ENGINE", description: "Power Tier / Spell Level" },
-        { fieldName: "targeting", source: "engine", aiAuthority: "SUGGEST_ENGINE", description: "Range and Scope" },
-        { fieldName: "duration", source: "engine", aiAuthority: "SUGGEST_ENGINE", description: "Time spans" },
-        { fieldName: "damageInstances", source: "engine", aiAuthority: "SUGGEST_ENGINE", description: "Damage formulas" },
-        { fieldName: "damageType", source: "engine", isEntity: true, linkedEntityType: "DAMAGE_TYPE", description: "Type of damage dealt" },
-        { fieldName: "resourceCosts", source: "engine", aiAuthority: "SUGGEST_ENGINE", description: "Action/Bonus Action cost" }
-      ]
-    },
-    DAMAGE_TYPE: {
-      entityType: "DAMAGE_TYPE",
-      allowReferenceDB: true,
-      fields: [
-        { fieldName: "name", source: "ai", description: "Damage type name" },
-        { fieldName: "isElemental", source: "engine", description: "Elemental vs Physical" },
-        { fieldName: "resistanceMultiplier", source: "engine", description: "Standard resistance mod" },
-        { fieldName: "description", source: "ai", description: "Flavor description" }
-      ]
-    },
-    INVENTORY: {
-      entityType: "INVENTORY",
-      allowReferenceDB: false,
-      fields: [
-        { fieldName: "capacity", source: "engine", description: "Max weight/slots" },
-        { fieldName: "currentWeight", source: "engine", description: "Current load" },
-        { fieldName: "items", source: "engine", description: "List of Item IDs" }
-      ]
-    }
+  configs: flattenConfigs(NESTED_CONFIGS),
+  allowedProviders: {
+    ollama: true,
+    gemini: true
   }
 };

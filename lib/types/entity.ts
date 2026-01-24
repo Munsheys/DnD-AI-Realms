@@ -1,8 +1,13 @@
 // Entity System Type Definitions
 // This is a new system for unified entity management across the game world
 
+import { RestState } from '@/lib/game/restSystem';
+import { ShopType } from './commonReference';
+
 export type EntityType =
   | "item"
+  | "weapon"
+  | "armor"
   | "npc"
   | "enemy"
   | "location"
@@ -12,7 +17,8 @@ export type EntityType =
   | "player"
   | "area"
   | "sceneTemplate"
-  | "inventory";
+  | "inventory"
+  | "resources";
 
 export type EntityStatus = "active" | "destroyed" | "hidden" | "completed" | "consumed";
 
@@ -100,74 +106,73 @@ export type Skill =
 export type Ability = "str" | "dex" | "con" | "int" | "wis" | "cha";
 
 // ============================================================================
-// BASE ENTITY
+// BASE ENTITY & DISCRIMINATED UNIONS
 // ============================================================================
 
-export interface WorldEntity {
+export interface BaseEntity {
   id: string;
-  type: EntityType;
   name: string;
   description: string;
   createdAt: number;
   createdBy: "system" | "ai" | "player";
-
-  // Lifecycle tracking
   status: EntityStatus;
   persistence: "persistent" | "scene-local";
   lastModified: number;
-
-  // Type-specific data (discriminated union)
-  data:
-    | ItemData
-    | NPCData
-    | EnemyData
-    | LocationData
-    | EffectData
-    | QuestData
-    | SpellData
-    | PlayerData
-    | AreaData
-    | SceneTemplateData
-    | InventoryData;
 }
 
-// ============================================================================
-// TYPE-SPECIFIC DATA INTERFACES
-// ============================================================================
+export type WorldEntity =
+  | (BaseEntity & { type: "item"; data: ItemData })
+  | (BaseEntity & { type: "weapon"; data: WeaponData })
+  | (BaseEntity & { type: "armor"; data: ArmorData })
+  | (BaseEntity & { type: "npc"; data: NPCData })
+  | (BaseEntity & { type: "enemy"; data: EnemyData })
+  | (BaseEntity & { type: "location"; data: LocationData })
+  | (BaseEntity & { type: "effect"; data: EffectData })
+  | (BaseEntity & { type: "quest"; data: QuestData })
+  | (BaseEntity & { type: "spell"; data: SpellData })
+  | (BaseEntity & { type: "player"; data: PlayerData })
+  | (BaseEntity & { type: "area"; data: AreaData })
+  | (BaseEntity & { type: "sceneTemplate"; data: SceneTemplateData })
+  | (BaseEntity & { type: "inventory"; data: InventoryData })
+  | (BaseEntity & { type: "resources"; data: ResourcesData });
 
-// Item Data
-export interface ItemData {
-  itemType: "weapon" | "armor" | "consumable" | "tool" | "quest" | "accessory";
+export interface BaseItemData {
+  itemType: string;
   rarity: ItemRarity;
+  weight: number;
+  cost: number;
   equipped: boolean;
-  slot?: EquipmentSlot; // Where it fits
-  ownerId?: string; 
+  slot?: EquipmentSlot;
+  ownerId?: string;
+  proficiencyRequired?: string[];
+}
+
+export interface ItemData extends BaseItemData {
+  itemType: "consumable" | "tool" | "quest" | "accessory" | "camping_supply";
+  supplyValue?: number; // Only for camping_supply
   charges?: number;
   maxCharges?: number;
-  
-  // Magic & Consumables
-  spellId?: string; // Reference to a spell entity
-  isScroll?: boolean; // If true, consuming the spell consumes the item
-  castLevel?: number; // Level the spell is cast at (for scrolls/items)
-  
-  // Weapon Specifics
-  weaponType?: WeaponType; // Simple vs Martial
-  weaponRange?: WeaponRange; // Melee vs Ranged
-  properties?: {
-    damage?: string; // e.g., "1d6"
-    damageType?: string; // slashing, piercing, etc.
-    armorClass?: number;
-    effect?: string;
-    twoHanded?: boolean;
-    versatile?: boolean;
-    finesse?: boolean;
-    light?: boolean;
-    heavy?: boolean;
-    enchantmentLevel?: number; // +1, +2, +3
-  };
+  spellId?: string;
+  isScroll?: boolean;
+  castLevel?: number;
+}
 
-  // Requirements
-  proficiencyRequired?: string[]; // e.g., ["martial", "longsword"]
+export interface WeaponData extends BaseItemData {
+  itemType: "weapon";
+  weaponType: WeaponType;
+  weaponRange: WeaponRange;
+  damage: string;
+  damageType: string;
+  properties: string[];
+  weaponActions?: string[]; // IDs of action entities
+}
+
+export interface ArmorData extends BaseItemData {
+  itemType: "armor";
+  armorType: "light" | "medium" | "heavy" | "shield";
+  ac: number;
+  strengthRequirement?: number;
+  stealthDisadvantage: boolean;
 }
 
 // Inventory Data
@@ -176,6 +181,48 @@ export interface InventoryData {
   items: string[]; // List of Item Entity IDs
   capacity: number; // Max total weight allowance
   currentWeight: number; // Current calculated weight
+}
+
+// ============================================================================
+// RESOURCES DATA
+// ============================================================================
+
+export type ResourceRechargeType = 'short_rest' | 'long_rest' | 'turn' | 'dawn';
+
+export interface ResourcesData {
+  ownerId: string; // Character entity ID
+  
+  // Combat Resources (recharge each turn)
+  combatResources: {
+    action: { current: number; max: number };
+    bonusAction: { current: number; max: number };
+    reaction: { current: number; max: number };
+  };
+  
+  // Regular Spell Slots (long rest recharge, levels 1-6)
+  spellSlots: Record<number, { current: number; max: number }>;
+  
+  // Warlock Spell Slots (short rest recharge, levels 1-5, all same level)
+  warlockSpellSlots: {
+    level: number; // The level all warlock slots are cast at
+    current: number;
+    max: number;
+  } | null;
+  
+  // Class Feature Resources (various recharge types)
+  classFeatureResources: Record<string, {
+    resourceId: string; // Reference to CLASS_FEATURE_RESOURCE entity
+    current: number;
+    max: number;
+    rechargeType: ResourceRechargeType;
+  }>;
+
+  // Hit Dice (Resource)
+  hitDice: {
+    current: number;
+    max: number;
+    dieType: number; // e.g. 6, 8, 10, 12
+  };
 }
 
 // ============================================================================
@@ -205,6 +252,7 @@ export interface BaseCharacterData {
   baseStats: CharacterStats; // Raw stats before modifiers
   hp: number;
   maxHp: number;
+  hitDieType: number; // e.g. 6, 8, 10, 12
   xp: number;
   gold: number;
   
@@ -216,11 +264,34 @@ export interface BaseCharacterData {
   armorProficiencies?: string[];
 
   spellSlots: Record<number, { current: number; max: number }>; // Keys 1-9, level 0 (cantrips) are at-will
+  
+  // Rest & Resource Management
+  restState: RestState; // Tracks cooldowns, resources, rest availability
+  resourcesId: string; // Reference to the Resources Entity
 
   // Inventory & Equipment
   inventoryId: string; // Reference to the Inventory Entity
-  equippedIds: string[]; // Specific to equipment slots
+  equippedSlots: {
+    mainHand?: string; // Weapon ID
+    offHand?: string;  // Weapon/Shield ID
+    armor?: string;
+    helmet?: string;
+    gloves?: string;
+    boots?: string;
+    amulet?: string;
+    ring1?: string;
+    ring2?: string;
+    cape?: string;
+  };
+  equippedIds: string[]; // DEPRECATED: Use equippedSlots instead
   knownSpellIds: string[];
+  
+  // Combat State
+  conditions: string[]; // e.g. "grappled", "poisoned", "unconscious"
+  deathSaves?: {
+    successes: number;
+    failures: number;
+  };
 }
 
 // Stats Block
@@ -248,6 +319,10 @@ export interface NPCData extends BaseCharacterData {
   locationId?: string;
   
   occupation?: string;
+  
+  // Trading (for merchants, innkeepers, doctors, etc.)
+  stockInventoryId?: string; // Specialized inventory for items to sell/trade
+  shopType?: ShopType;
 }
 
 // Enemy Data
@@ -385,12 +460,17 @@ export interface EntitySignals {
   destroyEntities?: string[];
 }
 
-export function isItemEntity(e: WorldEntity): e is WorldEntity & { data: ItemData } { return e.type === "item"; }
-export function isPlayerEntity(e: WorldEntity): e is WorldEntity & { data: PlayerData } { return e.type === "player"; }
-export function isNPCEntity(e: WorldEntity): e is WorldEntity & { data: NPCData } { return e.type === "npc"; }
-export function isEnemyEntity(e: WorldEntity): e is WorldEntity & { data: EnemyData } { return e.type === "enemy"; }
-export function isLocationEntity(e: WorldEntity): e is WorldEntity & { data: LocationData } { return e.type === "location"; }
-export function isEffectEntity(e: WorldEntity): e is WorldEntity & { data: EffectData } { return e.type === "effect"; }
-export function isQuestEntity(e: WorldEntity): e is WorldEntity & { data: QuestData } { return e.type === "quest"; }
-export function isSpellEntity(e: WorldEntity): e is WorldEntity & { data: SpellData } { return e.type === "spell"; }
-export function isInventoryEntity(e: WorldEntity): e is WorldEntity & { data: InventoryData } { return e.type === "inventory"; }
+export function isItemEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "item" | "weapon" | "armor" }> { 
+  return e?.type === "item" || e?.type === "weapon" || e?.type === "armor"; 
+}
+export function isWeaponEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "weapon" }> { return e?.type === "weapon"; }
+export function isArmorEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "armor" }> { return e?.type === "armor"; }
+export function isPlayerEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "player" }> { return e?.type === "player"; }
+export function isNPCEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "npc" }> { return e?.type === "npc"; }
+export function isEnemyEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "enemy" }> { return e?.type === "enemy"; }
+export function isLocationEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "location" }> { return e?.type === "location"; }
+export function isEffectEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "effect" }> { return e?.type === "effect"; }
+export function isQuestEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "quest" }> { return e?.type === "quest"; }
+export function isSpellEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "spell" }> { return e?.type === "spell"; }
+export function isInventoryEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "inventory" }> { return e?.type === "inventory"; }
+export function isResourcesEntity(e: WorldEntity | undefined): e is Extract<WorldEntity, { type: "resources" }> { return e?.type === "resources"; }

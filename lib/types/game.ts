@@ -209,12 +209,17 @@ export interface ActionChoice {
 
 export interface ActionIntent {
   characterId: string;
-  intent: "combat" | "social" | "exploration" | "magic" | "stealth" | "movement" | "PROPOSE_ENTITY" | "PROPOSE_SPELL";
-  evaluation?: "AUTO_ALLOW" | "REQUIRES_ROLL" | "DENY" | "PROPOSE_ENTITY" | "PROPOSE_SPELL";
+  intent: "combat" | "social" | "exploration" | "magic" | "stealth" | "movement" | "trade" | "PROPOSE_ENTITY" | "PROPOSE_SPELL";
+  evaluation?: "AUTO_ALLOW" | "REQUIRES_ROLL" | "DENY" | "PROPOSE_ENTITY" | "PROPOSE_SPELL" | "TRADE_REQUESTED";
   reason?: string;
   actionText: string;
   targetEntityId?: string;
   suggestedEntity?: any; // For PROPOSE_ENTITY
   suggestedSpell?: any;  // For PROPOSE_SPELL
+  isFlavor?: boolean; // TRUE for purely narrative actions
   meta?: Record<string, any>;
+  metadata?: { // For TRADE intents
+    tradeType?: "buy" | "sell";
+    itemName?: string;
+  };
 }

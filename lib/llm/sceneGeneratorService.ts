@@ -1,5 +1,5 @@
 import { callOllama } from "./ollamaClient";
-import { MODEL_MAP } from "./modelMap";
+import { MODEL_MAP, LLMProvider } from "./modelMap";
 import { AIFlowStep } from "@/lib/types/aiTelemetry";
 
 export interface SceneGeneratorInput {
@@ -49,15 +49,19 @@ function compileSceneGeneratorPrompt(input: SceneGeneratorInput): string {
   `;
 }
 
-export async function generateSceneDraft(input: SceneGeneratorInput): Promise<SceneGenerationResult> {
+export async function generateSceneDraft(
+  input: SceneGeneratorInput,
+  options?: { provider?: LLMProvider; modelOverride?: string }
+): Promise<SceneGenerationResult> {
   const prompt = compileSceneGeneratorPrompt(input);
   const startTime = Date.now();
   
   try {
     const response = await callOllama({
-      model: MODEL_MAP.sceneGenerator, // Using Llama 3.1/3.3 for high-quality description
+      model: options?.modelOverride || MODEL_MAP.sceneGenerator, // Using Llama 3.1/3.3 for high-quality description
       prompt,
-      system: "You are a World Generator. Generate valid JSON scene drafts."
+      system: "You are a World Generator. Generate valid JSON scene drafts.",
+      provider: options?.provider
     });
     
     const jsonMatch = response.text.match(/\{[\s\S]*\}/);

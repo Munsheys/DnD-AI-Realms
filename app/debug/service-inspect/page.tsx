@@ -19,18 +19,122 @@ import {
     Eye,
     EyeOff,
     Cpu,
-    Zap
+    Zap,
+    Sparkles
 } from "lucide-react";
 
-const MOCK_GAME_STATE = {
-    currentSceneId: "throne_room_01",
-    players: [{ id: "p1", name: "Kaelen", hp: 25, maxHp: 30, ac: 15 }],
-    proximalEntities: [
-        { id: "npc_guard", name: "Royal Guard", hp: 15, ac: 12 },
-        { id: "item_chalice", name: "Golden Chalice", description: "A ruby-encrusted cup." }
-    ],
-    timeOfDay: "Evening",
-    campaignSeed: { theme: "Grimdark Fantasy" }
+import { createStateMachine } from "@/lib/game/stateMachine";
+
+// Helper to generate a fresh state on demand
+const getInitialState = () => {
+    // 1. Create base state machine
+    const sm = createStateMachine("debug_camp_01", "debug_sess_01", {});
+    
+    // 2. Get the raw state object to modify
+    let state = sm.getState();
+
+    // 3. Hydrate with debug entities
+    state.scene.location = "throne_room_01";
+    
+    // VALID LOCATION DATA
+    state.entities["throne_room_01"] = { 
+        id: "throne_room_01", 
+        name: "The Great Hall", 
+        description: "A grand hall with a high vaulted ceiling.",
+        type: "location", 
+        createdAt: Date.now(),
+        createdBy: "system",
+        status: "active",
+        persistence: "persistent",
+        lastModified: Date.now(),
+        data: { 
+            dangerLevel: 0.1,
+            connectedLocationIds: [],
+            isDiscovered: true,
+            features: ["Throne", "Red Carpet"],
+            difficultyRating: 1,
+            sceneType: "MAIN_PATH",
+            pathDepth: 1,
+            branchTier: 0,
+            branchDepth: 0,
+            continuationAttempts: 0,
+            branchForkAttempts: 0,
+            x: 0, 
+            y: 0,
+            turnCounter: 0,
+            maxDifficultyReached: 1,
+            startingDangerLevel: 0.1,
+            areaId: "castle_area",
+            goal: { description: "None", status: "PENDING", requiredByEngine: false }
+        } 
+    };
+    
+    // VALID NPC GUARD
+    state.entities["npc_guard"] = { 
+        id: "npc_guard", 
+        name: "Royal Guard", 
+        description: "A loyal guard in shining armor.",
+        type: "npc", 
+        createdAt: Date.now(),
+        createdBy: "system",
+        status: "active",
+        persistence: "scene-local",
+        lastModified: Date.now(),
+        data: { 
+            race: "human",
+            class: "fighter",
+            level: 3,
+            backstory: "A loyal guard.",
+            background: { type: "soldier", name: "Guard", narrative: "Served in the war." },
+            affinity: {},
+            stats: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+            baseStats: { str: 16, dex: 12, con: 14, int: 10, wis: 10, cha: 10 },
+            hp: 25,
+            maxHp: 25,
+            hitDieType: 10,
+            xp: 0,
+            gold: 10,
+            skills: ["athletics", "intimidation"],
+            spellSlots: {},
+            restState: { 
+                shortRestsAvailable: 2, 
+                lastLongRest: Date.now(), 
+                weaponActionCooldowns: {}, 
+                spellSlots: {}, 
+                hitDiceRemaining: 3 
+            },
+            resourcesId: "res_guard_01",
+            inventoryId: "inv_guard_01",
+            equippedSlots: {},
+            equippedIds: [],
+            knownSpellIds: [],
+            relationship: "neutral",
+            isAlive: true,
+            occupation: "Royal Guard"
+        } 
+    };
+
+    // Add Player manually since createStateMachine doesn't take players in args
+    (state as any).players = [{ 
+        id: "p1", 
+        name: "Kaelen", 
+        hp: 25, 
+        maxHp: 30, 
+        ac: 15,
+        inventory: [
+            { id: "item_sword_01", name: "Iron Shortsword", type: "weapon", equipped: true },
+            { id: "item_potion_01", name: "Health Potion", type: "consumable", charges: 1 }
+        ],
+        traits: ["Brave", "Quick-Witted", "Noble Blood"],
+        memories: [
+            { id: "mem_01", name: "Saved the Blacksmith", description: "Owes you a favor in the next town." }
+        ],
+        stats: { str: 14, dex: 12, con: 14, int: 10, wis: 10, cha: 12 },
+        classes: ["Fighter"],
+        race: "Human"
+    }];
+
+    return state;
 };
 
 export default function AIServiceInspector() {
@@ -42,12 +146,105 @@ export default function AIServiceInspector() {
     const [isRunning, setIsRunning] = useState(false);
     const [focusMode, setFocusMode] = useState(true);
     const [executionLog, setExecutionLog] = useState<any[]>([]);
-    const [gameStateJson, setGameStateJson] = useState(JSON.stringify(MOCK_GAME_STATE, null, 2));
+    const [gameStateJson, setGameStateJson] = useState(JSON.stringify(getInitialState(), null, 2));
     const [expandedSteps, setExpandedSteps] = useState<Record<number, boolean>>({});
     const [expandedPrompts, setExpandedPrompts] = useState<Record<number, boolean>>({});
     const [promptModalOpen, setPromptModalOpen] = useState(false);
     const [selectedPromptData, setSelectedPromptData] = useState<{ serviceId: string; system?: string; prompt?: string } | null>(null);
+    const [inspectedNode, setInspectedNode] = useState<{ id: string; output: any; debug: any } | null>(null);
     const [savedWorlds, setSavedWorlds] = useState<any[]>([]);
+    const [activeProvider, setActiveProvider] = useState<"ollama" | "gemini">("ollama");
+    const [engineAllowance, setEngineAllowance] = useState({ ollama: true, gemini: false });
+
+    // ... (useEffect remains same) ...
+
+    // Helper to inject merchant
+    const injectTestMerchant = () => {
+        try {
+            const currentState = JSON.parse(gameStateJson);
+            const merchantId = "npc_merchant_01";
+            
+            // Valid Merchant NPC
+            currentState.entities[merchantId] = {
+                id: merchantId,
+                name: "Garrick the Trader",
+                description: "A jovial merchant with many wares.",
+                type: "npc",
+                createdAt: Date.now(),
+                createdBy: "system",
+                status: "active",
+                persistence: "scene-local",
+                lastModified: Date.now(),
+                data: {
+                    race: "human",
+                    class: "rogue", // arbitrary
+                    level: 5,
+                    backstory: "A traveling merchant.",
+                    background: { type: "guild artisan", name: "Merchant", narrative: "Travels the lands." },
+                    affinity: {},
+                    stats: { str: 10, dex: 12, con: 12, int: 14, wis: 14, cha: 16 },
+                    baseStats: { str: 10, dex: 12, con: 12, int: 14, wis: 14, cha: 16 },
+                    hp: 30,
+                    maxHp: 30,
+                    hitDieType: 8,
+                    xp: 0,
+                    gold: 500,
+                    skills: ["persuasion", "insight"],
+                    spellSlots: {},
+                    restState: { 
+                        shortRestsAvailable: 2, 
+                        lastLongRest: Date.now(), 
+                        weaponActionCooldowns: {}, 
+                        spellSlots: {}, 
+                        hitDiceRemaining: 5 
+                    },
+                    resourcesId: "res_merch_01",
+                    inventoryId: "inv_merch_01",
+                    equippedSlots: {},
+                    equippedIds: [],
+                    knownSpellIds: [],
+                    relationship: "neutral",
+                    isAlive: true,
+                    occupation: "Merchant",
+                    shopType: "general",
+                    stockInventoryId: "inv_merch_stock_01"
+                }
+            };
+            
+            // Allow player explicitly for trade test
+            currentState.activeCombats = {}; // Clear combat
+            currentState.sceneLocks = {}; // Clear locks
+            
+            setGameStateJson(JSON.stringify(currentState, null, 2));
+            alert("Injected Test Merchant: Garrick");
+        } catch (e) {
+            alert("Failed to inject merchant: " + e);
+        }
+    };
+    
+    // Parse state safely for UI display
+    const parsedStateRaw = (() => {
+        try { return JSON.parse(gameStateJson); } catch { return null; }
+    })();
+    const player1 = parsedStateRaw?.players?.[0] || {};
+    const inventory = player1?.inventory || [];
+    const traits = player1?.traits || [];
+
+    useEffect(() => {
+        const fetchAllowance = async () => {
+            try {
+                const res = await fetch("/api/admin/engine-config");
+                const data = await res.json();
+                if (data.success && data.data.allowedProviders) {
+                    const configData = data.data;
+                    setEngineAllowance(configData.allowedProviders || { ollama: true, gemini: false });
+                }
+            } catch (e) {
+                console.error("Failed to fetch engine config for provider toggles", e);
+            }
+        };
+        fetchAllowance();
+    }, []);
 
     // UI State
     const [leftPanelOpen, setLeftPanelOpen] = useState(true);
@@ -55,6 +252,15 @@ export default function AIServiceInspector() {
     const [bottomPanelOpen, setBottomPanelOpen] = useState(false);
     const [bottomPanelHeight, setBottomPanelHeight] = useState(240);
     const [isResizing, setIsResizing] = useState(false);
+
+    const categories = [
+        "AI Gameplay Services",
+        "Core Mechanics Engine",
+        "Simulation & Generation",
+        "Orchestration"
+    ] as const;
+
+    const allRegistryItems = { ...AI_SERVICE_REGISTRY, ...ENGINE_SYSTEM_REGISTRY };
 
     const registry = AI_SERVICE_REGISTRY;
 
@@ -81,7 +287,8 @@ export default function AIServiceInspector() {
                     serviceId: id,
                     input: currentData,
                     gameState: JSON.parse(gameStateJson),
-                    options: id === selectedServiceId && promptOverride ? { promptOverride } : {}
+                    options: id === selectedServiceId && promptOverride ? { promptOverride } : {},
+                    provider: activeProvider
                 })
             });
 
@@ -189,48 +396,52 @@ export default function AIServiceInspector() {
                     <Settings className="w-3 h-3" /> Endpoints
                 </label>
                 
-                <div className="flex-1 overflow-y-auto pr-2 space-y-2 scrollbar-hide">
-                    <div className="mb-6 space-y-2">
-                         <h3 className="text-[9px] font-black text-slate-600 uppercase tracking-widest px-2">AI Services</h3>
-                        {Object.values(registry).map(service => (
-                            <button
-                                key={service.id}
-                                onClick={() => setSelectedServiceId(service.id)}
-                                className={cn(
-                                    "w-full text-left p-3 rounded-2xl border transition-all flex flex-col gap-1",
-                                    selectedServiceId === service.id 
-                                        ? "bg-indigo-500/10 border-indigo-500/40 shadow-lg shadow-indigo-500/5" 
-                                        : "bg-slate-950/20 border-slate-800/30 hover:border-slate-700"
-                                )}
-                            >
-                                <span className={cn("text-[10px] font-bold block truncate", selectedServiceId === service.id ? "text-indigo-300" : "text-slate-400")}>
-                                    {service.id}
-                                </span>
-                                <span className="text-[8px] text-slate-600 font-mono uppercase">{service.model}</span>
-                            </button>
-                        ))}
-                    </div>
+                <div className="flex-1 overflow-y-auto pr-2 space-y-8 scrollbar-hide">
+                    {categories.map(category => {
+                        const items = Object.values(allRegistryItems).filter(item => item.category === category);
+                        if (items.length === 0) return null;
 
-                    <div className="space-y-2">
-                        <h3 className="text-[9px] font-black text-slate-600 uppercase tracking-widest px-2">Engine Systems</h3>
-                        {Object.values(ENGINE_SYSTEM_REGISTRY).map(system => (
-                            <button
-                                key={system.id}
-                                onClick={() => setSelectedServiceId(system.id)}
-                                className={cn(
-                                    "w-full text-left p-3 rounded-2xl border transition-all flex flex-col gap-1",
-                                    selectedServiceId === system.id 
-                                        ? "bg-cyan-500/10 border-cyan-500/40 shadow-lg shadow-cyan-500/5" 
-                                        : "bg-slate-950/20 border-slate-800/30 hover:border-slate-700"
-                                )}
-                            >
-                                <span className={cn("text-[10px] font-bold block truncate", selectedServiceId === system.id ? "text-cyan-300" : "text-slate-400")}>
-                                    {system.id}
-                                </span>
-                                <span className="text-[8px] text-slate-600 font-mono uppercase">DETERMINISTIC</span>
-                            </button>
-                        ))}
-                    </div>
+                        return (
+                            <div key={category} className="space-y-3">
+                                <h3 className="text-[9px] font-black text-slate-500 uppercase tracking-widest px-2 pb-1 border-b border-slate-800/50 flex justify-between items-center">
+                                    {category}
+                                    <span className="text-[8px] text-slate-700 font-mono">{items.length}</span>
+                                </h3>
+                                <div className="space-y-2">
+                                    {items.map(item => {
+                                        const isAI = item.hasOwnProperty('model');
+                                        return (
+                                            <button
+                                                key={item.id}
+                                                onClick={() => setSelectedServiceId(item.id)}
+                                                className={cn(
+                                                    "w-full text-left p-3 rounded-2xl border transition-all flex flex-col gap-1",
+                                                    selectedServiceId === item.id 
+                                                        ? (isAI ? "bg-indigo-500/10 border-indigo-500/40 shadow-lg shadow-indigo-500/5" : "bg-cyan-500/10 border-cyan-500/40 shadow-lg shadow-cyan-500/5")
+                                                        : "bg-slate-950/20 border-slate-800/30 hover:border-slate-700"
+                                                )}
+                                            >
+                                                <div className="flex items-center justify-between">
+                                                    <span className={cn(
+                                                        "text-[10px] font-bold block truncate", 
+                                                        selectedServiceId === item.id 
+                                                            ? (isAI ? "text-indigo-300" : "text-cyan-300") 
+                                                            : "text-slate-400"
+                                                    )}>
+                                                        {item.id}
+                                                    </span>
+                                                    {isAI && <Cpu className="w-2.5 h-2.5 text-indigo-500/50" />}
+                                                </div>
+                                                <span className="text-[8px] text-slate-600 font-mono uppercase">
+                                                    {isAI ? (item as any).model : "DETERMINISTIC"}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        );
+                    })}
                 </div>
             </aside>
 
@@ -247,6 +458,31 @@ export default function AIServiceInspector() {
                         </div>
 
                         <div className="flex items-center gap-2">
+                            {/* Provider Toggle */}
+                            <div className="flex items-center bg-slate-950/50 border border-slate-800 rounded-full px-2 py-1 mr-2 gap-1 border-dashed">
+                                <button 
+                                    onClick={() => setActiveProvider("ollama")}
+                                    className={cn(
+                                        "px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest transition-all",
+                                        activeProvider === "ollama" ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/20" : "text-slate-500 hover:text-slate-400"
+                                    )}
+                                >
+                                    Ollama
+                                </button>
+                                <button 
+                                    onClick={() => engineAllowance.gemini && setActiveProvider("gemini")}
+                                    disabled={!engineAllowance.gemini}
+                                    className={cn(
+                                        "px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest transition-all flex items-center gap-2",
+                                        activeProvider === "gemini" ? "bg-emerald-600 text-white shadow-lg shadow-emerald-500/20" : "text-slate-500 hover:text-slate-400",
+                                        !engineAllowance.gemini && "opacity-20 cursor-not-allowed"
+                                    )}
+                                >
+                                    {activeProvider === "gemini" ? <Sparkles className="w-3 h-3 text-emerald-300" /> : <EyeOff className="w-3 h-3 opacity-30" />}
+                                    Gemini
+                                </button>
+                            </div>
+
                             <button 
                                 onClick={() => setCenterTrigger(p => p + 1)}
                                 className="flex items-center gap-2 px-4 py-2 bg-slate-900/40 border border-slate-800 text-slate-400 hover:text-white hover:border-slate-700 rounded-full transition-all text-[10px] font-black uppercase tracking-widest leading-none shadow-lg shadow-black/20"
@@ -293,6 +529,15 @@ export default function AIServiceInspector() {
                         isRunning={isRunning}
                         focusMode={focusMode}
                         centerTrigger={centerTrigger}
+                        onNodeClick={(id, step) => {
+                            if (step?.output || step?.debug) {
+                                setInspectedNode({
+                                    id,
+                                    output: step.output,
+                                    debug: step.debug
+                                });
+                            }
+                        }}
                     />
                 </section>
 
@@ -323,6 +568,21 @@ export default function AIServiceInspector() {
                                         <span className="text-[10px] font-black text-slate-300 uppercase tracking-tighter">STEP_{i+1}: {log.serviceId}</span>
                                         
                                         <div className="ml-auto flex items-center gap-3">
+                                            {log.debug?.provider && (
+                                                <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 mr-2">
+                                                    <span className={cn(
+                                                        "text-[8px] font-black uppercase tracking-wider",
+                                                        log.debug.provider === "gemini" ? "text-emerald-400" : "text-indigo-400"
+                                                    )}>
+                                                        {log.debug.provider}
+                                                    </span>
+                                                    {log.debug.model && (
+                                                        <span className="text-[7px] text-slate-600 font-mono border-l border-slate-700 pl-1.5 ml-0.5 max-w-[80px] truncate">
+                                                            {log.debug.model.replace("gemini-", "gem-").replace("llama", "llm-")}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
                                             <span className="text-[9px] text-slate-600 font-mono">DELAY: {log.durationMs || 0}ms</span>
                                             {expandedSteps[i] ? <ChevronRight className="w-3 h-3 text-slate-500 rotate-90 transition-transform" /> : <ChevronRight className="w-3 h-3 text-slate-500 transition-transform" />}
                                         </div>
@@ -476,6 +736,37 @@ export default function AIServiceInspector() {
 
                     <section className="pt-6 border-t border-slate-800/50 space-y-4">
                         <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                             BASELINE_DATA
+                        </label>
+                        <div className="flex gap-2 mb-2">
+                             <button className="flex-1 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[8px] font-black uppercase tracking-widest shadow-sm">Lib_Reference</button>
+                             <button className="flex-1 py-1.5 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 text-[8px] font-black uppercase tracking-widest">Player_State</button>
+                        </div>
+                        <div className="bg-slate-950/40 p-4 rounded-2xl border border-slate-800/50 space-y-3">
+                            <div>
+                                <h4 className="text-[8px] font-black text-slate-600 uppercase mb-1.5 tracking-tighter">Current_Inventory</h4>
+                                <div className="space-y-1">
+                                    {inventory.map((item: any) => (
+                                        <div key={item.id} className="text-[9px] text-slate-400 flex items-center justify-between font-mono bg-slate-900/40 px-2 py-1 rounded">
+                                            <span>{item.name}</span>
+                                            <span className="text-[7px] opacity-40 italic">{item.type}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                            <div>
+                                <h4 className="text-[8px] font-black text-slate-600 uppercase mb-1.5 tracking-tighter">Active_Traits</h4>
+                                <div className="flex flex-wrap gap-1">
+                                    {traits.map((t: string) => (
+                                        <span key={t} className="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-amber-500 text-[8px] font-mono">{t}</span>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section className="pt-6 border-t border-slate-800/50 space-y-4">
+                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
                             PROMPT_LOGIC_OVERRIDE
                         </label>
                         <textarea 
@@ -618,6 +909,45 @@ export default function AIServiceInspector() {
                     display: none;
                 }
             `}</style>
+            {/* Node Inspection Modal */}
+            {inspectedNode && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-8" onClick={() => setInspectedNode(null)}>
+                    <div className="bg-slate-900 border border-slate-700/50 rounded-2xl w-full max-w-4xl h-[80vh] flex flex-col shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center justify-between p-6 border-b border-slate-800 bg-slate-950/50">
+                            <div>
+                                <h2 className="text-xl font-bold text-white flex items-center gap-3">
+                                    <FileJson className="w-5 h-5 text-indigo-400" />
+                                    {inspectedNode.id}
+                                </h2>
+                                <p className="text-slate-500 text-xs font-mono mt-1">DATA_INSPECTION_LAYER</p>
+                            </div>
+                            <button onClick={() => setInspectedNode(null)} className="text-slate-400 hover:text-white transition-colors">Close</button>
+                        </div>
+                        <div className="flex-1 overflow-hidden flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-slate-800">
+                            <div className="flex-1 p-0 flex flex-col overflow-hidden">
+                                <div className="p-3 bg-indigo-500/10 border-b border-indigo-500/10 text-[10px] font-black uppercase text-indigo-300 tracking-widest">
+                                    Primary Output
+                                </div>
+                                <div className="flex-1 overflow-auto p-4 bg-slate-950/30">
+                                    <pre className="font-mono text-xs text-emerald-400 leading-relaxed whitespace-pre-wrap">
+                                        {JSON.stringify(inspectedNode.output, null, 2)}
+                                    </pre>
+                                </div>
+                            </div>
+                            <div className="flex-1 p-0 flex flex-col overflow-hidden bg-slate-950/20">
+                                <div className="p-3 bg-slate-800/50 border-b border-slate-800 text-[10px] font-black uppercase text-slate-400 tracking-widest">
+                                    Metadata & Trace
+                                </div>
+                                <div className="flex-1 overflow-auto p-4">
+                                     <pre className="font-mono text-xs text-slate-400 leading-relaxed whitespace-pre-wrap">
+                                        {JSON.stringify(inspectedNode.debug, null, 2)}
+                                    </pre>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

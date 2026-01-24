@@ -2,7 +2,9 @@ import { generateText, streamText } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { google } from "@ai-sdk/google";
 
-export type ModelProvider = "openai" | "google";
+import { ACTIVE_PROVIDER } from "./modelMap";
+
+export type ModelProvider = "openai" | "google" | "ollama";
 
 /**
  * Agnostic adapter for LLM interactions.
@@ -12,9 +14,14 @@ export class LLMOrchestrator {
   private modelName: string;
 
   constructor() {
-    // Default to Google/Gemini if not specified in env
-    this.provider = (process.env.LLM_PROVIDER as ModelProvider) || "google";
-    this.modelName = process.env.LLM_MODEL || (this.provider === "google" ? "gemini-2.0-flash" : "gpt-4o");
+    // Sync with global ACTIVE_PROVIDER
+    if (ACTIVE_PROVIDER === "gemini") {
+      this.provider = "google";
+    } else {
+      this.provider = "ollama";
+    }
+    
+    this.modelName = process.env.LLM_MODEL || (this.provider === "google" ? "gemini-1.5-flash" : "llama3.1:8b");
   }
 
   private getModel() {

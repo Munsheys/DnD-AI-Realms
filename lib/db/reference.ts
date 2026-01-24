@@ -89,7 +89,12 @@ export async function fetchFullReferenceDB(): Promise<CommonReferenceDB> {
     CLASS: [],
     ACTION: [],
     DAMAGE_TYPE: [],
-    INVENTORY: []
+    INVENTORY: [],
+    damageTypes: [],
+    items: [],
+    npcs: [],
+    enemies: [],
+    inventory: []
   };
 
   snapshot.forEach((doc) => {
@@ -97,29 +102,68 @@ export async function fetchFullReferenceDB(): Promise<CommonReferenceDB> {
     const type = data.entityType as ReferenceEntityType;
     
     switch (type) {
-        case "weapon": db_obj.weapons.push(data as any); db_obj.ITEM.push(data as any); break;
-        case "armor": db_obj.armor.push(data as any); db_obj.ITEM.push(data as any); break;
-        case "spell": db_obj.spells.push(data as any); db_obj.SPELL.push(data as any); break;
-        case "race": db_obj.races.push(data as any); db_obj.RACE.push(data as any); break;
-        case "class": db_obj.classes.push(data as any); db_obj.CLASS.push(data as any); break;
-        case "condition": db_obj.conditions.push(data as any); db_obj.EFFECT.push(data as any); break;
-        case "npcArchetype": db_obj.npcArchetypes.push(data as any); db_obj.NPC.push(data as any); break;
-        case "enemyArchetype": db_obj.enemyArchetypes.push(data as any); db_obj.ENEMY.push(data as any); break;
-        case "bgTemplate": db_obj.backgrounds.push(data as any); break;
-        case "action": db_obj.actions.push(data as any); db_obj.ACTION.push(data as any); break;
-        // Direct engine types
-        case "NPC": db_obj.NPC.push(data as any); break;
-        case "ENEMY": db_obj.ENEMY.push(data as any); break;
-        case "ITEM": db_obj.ITEM.push(data as any); break;
-        case "SPELL": db_obj.SPELL.push(data as any); break;
-        case "EFFECT": db_obj.EFFECT.push(data as any); break;
+        case "weapon":
+        case "WEAPON": 
+            db_obj.weapons.push(data as any); 
+            db_obj.ITEM.push(data as any); 
+            break;
+        case "armor":
+        case "ARMOR": 
+            db_obj.armor.push(data as any); 
+            db_obj.ITEM.push(data as any);
+            break;
+        case "item":
+        case "ITEM": 
+            db_obj.items.push(data as any);
+            db_obj.ITEM.push(data as any); 
+            break;
+        case "spell": 
+        case "SPELL":
+            db_obj.spells.push(data as any); 
+            db_obj.SPELL.push(data as any); 
+            break;
+        case "race": 
+        case "RACE":
+            db_obj.races.push(data as any); 
+            db_obj.RACE.push(data as any); 
+            break;
+        case "class": 
+        case "CLASS":
+            db_obj.classes.push(data as any); 
+            db_obj.CLASS.push(data as any); 
+            break;
+        case "condition": 
+        case "EFFECT":
+            db_obj.conditions.push(data as any); 
+            db_obj.EFFECT.push(data as any); 
+            break;
+        case "npcArchetype": 
+        case "NPC":
+            db_obj.npcArchetypes.push(data as any); 
+            db_obj.NPC.push(data as any); 
+            db_obj.npcs.push(data as any);
+            break;
+        case "enemyArchetype": 
+        case "ENEMY":
+            db_obj.enemyArchetypes.push(data as any); 
+            db_obj.ENEMY.push(data as any); 
+            db_obj.enemies.push(data as any);
+            break;
+        case "bgTemplate": 
+        case "BACKGROUND":
+            db_obj.backgrounds.push(data as any); 
+            break;
+        case "action": 
+        case "ACTION":
+            db_obj.actions.push(data as any); 
+            db_obj.ACTION.push(data as any); 
+            break;
         case "AREA": db_obj.AREA.push(data as any); break;
         case "LOCATION": db_obj.LOCATION.push(data as any); break;
         case "QUEST": db_obj.QUEST.push(data as any); break;
         case "PLAYER": db_obj.PLAYER.push(data as any); break;
-        case "RACE": db_obj.RACE.push(data as any); break;
-        case "CLASS": db_obj.CLASS.push(data as any); break;
-        case "ACTION": db_obj.ACTION.push(data as any); break;
+        case "DAMAGE_TYPE": db_obj.DAMAGE_TYPE.push(data as any); (db_obj as any).damageTypes.push(data as any); break;
+        case "INVENTORY": db_obj.INVENTORY.push(data as any); (db_obj as any).inventory.push(data as any); break;
     }
   });
 
@@ -156,7 +200,12 @@ export function subscribeToFullReferenceDB(callback: (db: CommonReferenceDB) => 
         CLASS: [],
         ACTION: [],
         DAMAGE_TYPE: [],
-        INVENTORY: []
+        INVENTORY: [],
+        damageTypes: [],
+        items: [],
+        npcs: [],
+        enemies: [],
+        inventory: []
     };
 
     snapshot.forEach((doc) => {
@@ -164,31 +213,68 @@ export function subscribeToFullReferenceDB(callback: (db: CommonReferenceDB) => 
         const type = data.entityType as ReferenceEntityType;
         
         switch (type) {
-            case "weapon": db_obj.weapons.push(data as any); db_obj.ITEM.push(data as any); break;
-            case "armor": db_obj.armor.push(data as any); db_obj.ITEM.push(data as any); break;
-            case "spell": db_obj.spells.push(data as any); db_obj.SPELL.push(data as any); break;
-            case "race": db_obj.races.push(data as any); db_obj.RACE.push(data as any); break;
-            case "class": db_obj.classes.push(data as any); db_obj.CLASS.push(data as any); break;
-            case "condition": db_obj.conditions.push(data as any); db_obj.EFFECT.push(data as any); break;
-            case "npcArchetype": db_obj.npcArchetypes.push(data as any); db_obj.NPC.push(data as any); break;
-            case "enemyArchetype": db_obj.enemyArchetypes.push(data as any); db_obj.ENEMY.push(data as any); break;
-            case "bgTemplate": db_obj.backgrounds.push(data as any); break;
-            case "action": db_obj.actions.push(data as any); db_obj.ACTION.push(data as any); break;
-            // Direct engine types
-            case "NPC": db_obj.NPC.push(data as any); break;
-            case "ENEMY": db_obj.ENEMY.push(data as any); break;
-            case "ITEM": db_obj.ITEM.push(data as any); break;
-            case "SPELL": db_obj.SPELL.push(data as any); break;
-            case "EFFECT": db_obj.EFFECT.push(data as any); break;
+            case "weapon":
+            case "WEAPON": 
+                db_obj.weapons.push(data as any); 
+                db_obj.ITEM.push(data as any); 
+                break;
+            case "armor":
+            case "ARMOR": 
+                db_obj.armor.push(data as any); 
+                db_obj.ITEM.push(data as any);
+                break;
+            case "item":
+            case "ITEM": 
+                db_obj.items.push(data as any);
+                db_obj.ITEM.push(data as any); 
+                break;
+            case "spell": 
+            case "SPELL":
+                db_obj.spells.push(data as any); 
+                db_obj.SPELL.push(data as any); 
+                break;
+            case "race": 
+            case "RACE":
+                db_obj.races.push(data as any); 
+                db_obj.RACE.push(data as any); 
+                break;
+            case "class": 
+            case "CLASS":
+                db_obj.classes.push(data as any); 
+                db_obj.CLASS.push(data as any); 
+                break;
+            case "condition": 
+            case "EFFECT":
+                db_obj.conditions.push(data as any); 
+                db_obj.EFFECT.push(data as any); 
+                break;
+            case "npcArchetype": 
+            case "NPC":
+                db_obj.npcArchetypes.push(data as any); 
+                db_obj.NPC.push(data as any); 
+                db_obj.npcs.push(data as any);
+                break;
+            case "enemyArchetype": 
+            case "ENEMY":
+                db_obj.enemyArchetypes.push(data as any); 
+                db_obj.ENEMY.push(data as any); 
+                db_obj.enemies.push(data as any);
+                break;
+            case "bgTemplate": 
+            case "BACKGROUND":
+                db_obj.backgrounds.push(data as any); 
+                break;
+            case "action": 
+            case "ACTION":
+                db_obj.actions.push(data as any); 
+                db_obj.ACTION.push(data as any); 
+                break;
             case "AREA": db_obj.AREA.push(data as any); break;
             case "LOCATION": db_obj.LOCATION.push(data as any); break;
             case "QUEST": db_obj.QUEST.push(data as any); break;
             case "PLAYER": db_obj.PLAYER.push(data as any); break;
-            case "RACE": db_obj.RACE.push(data as any); break;
-            case "CLASS": db_obj.CLASS.push(data as any); break;
-            case "ACTION": db_obj.ACTION.push(data as any); break;
-            case "DAMAGE_TYPE": db_obj.DAMAGE_TYPE.push(data as any); break;
-            case "INVENTORY": db_obj.INVENTORY.push(data as any); break;
+            case "DAMAGE_TYPE": db_obj.DAMAGE_TYPE.push(data as any); (db_obj as any).damageTypes.push(data as any); break;
+            case "INVENTORY": db_obj.INVENTORY.push(data as any); (db_obj as any).inventory.push(data as any); break;
         }
     });
     callback(db_obj);

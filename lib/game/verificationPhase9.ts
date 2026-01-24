@@ -7,11 +7,11 @@ import { generateValidatedNarration } from "@/lib/llm/narratorService";
 import { MODEL_MAP } from "@/lib/llm/modelMap";
 import { createMockGameState } from "./systemValidation"; // Assuming this exists or I'll generic mock it
 
-export async function verifyPhase9(): Promise<any[]> {
+export async function runVerificationPhase9(): Promise<any[]> {
   const results: any[] = [];
-  const log = (name: string, success: boolean, message: string) => {
-    results.push({ name, success, message });
-    console.log(`[${success ? "PASS" : "FAIL"}] ${name}: ${message}`);
+  const log = (name: string, success: boolean, observed: string) => {
+    results.push({ name, success, observed });
+    console.log(`[${success ? "PASS" : "FAIL"}] ${name}: ${observed}`);
   };
 
   try {
@@ -59,6 +59,7 @@ export async function verifyPhase9(): Promise<any[]> {
     }
 
   } catch (e: any) {
+    console.error("[PHASE 9 ERROR] Unexpected Exception:", e);
     log("Verification Error", false, e.message);
   }
 

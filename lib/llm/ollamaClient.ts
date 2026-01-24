@@ -1,4 +1,4 @@
-import { OLLAMA_CONFIG } from "./modelMap";
+import { ACTIVE_PROVIDER, OLLAMA_CONFIG, LLMProvider } from "./modelMap";
 import { estimateTokens } from "./tokenEstimate";
 
 export interface OllamaOptions {
@@ -7,6 +7,7 @@ export interface OllamaOptions {
   system?: string;
   temperature?: number;
   format?: "json"; 
+  provider?: LLMProvider;
 }
 
 export interface OllamaResult {
@@ -17,11 +18,25 @@ export interface OllamaResult {
 }
 
 /**
- * Unified Ollama Client
- * Pure transport layer. No game logic.
- * Returns metadata for debugging.
+ * Unified LLM Dispatcher
+ * Routes requests to the active provider (Ollama or Gemini)
+ * while maintaining the original function signature for backward compatibility.
  */
-export async function callOllama({
+export async function callOllama(options: OllamaOptions): Promise<OllamaResult> {
+  const provider = options.provider || ACTIVE_PROVIDER;
+  console.log(`[DISPATCHER] Calling LLM. Provider: ${provider}, Model: ${options.model}`);
+  if (provider === "gemini") {
+    const { callGemini } = await import("./geminiClient");
+    return callGemini(options);
+  }
+  return internalCallOllama(options);
+}
+
+/**
+ * Internal Ollama Implementation
+ * Kept private to enforce usage of the dispatcher.
+ */
+async function internalCallOllama({
   model,
   prompt,
   system,
@@ -65,8 +80,6 @@ export async function callOllama({
     const durationMs = Date.now() - start;
     
     // Use data.eval_count if available (tokens output), otherwise estimate
-    // Ollama returns 'eval_count' (output tokens) and 'prompt_eval_count' (input tokens)
-    // We'll use the response string for consistency if metrics aren't perfect
     const estimated = estimateTokens(data.response);
     const reportedTokens = (data.eval_count || 0) + (data.prompt_eval_count || 0);
     const tokensUsed = reportedTokens > 0 ? reportedTokens : estimated;

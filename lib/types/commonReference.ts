@@ -11,6 +11,9 @@ export interface AIVisibility {
 export interface BaseReferenceTemplate {
   id: string;
   name: string;
+  itemType?: string; // weapon, armor, consumable, etc.
+  rarity?: "Common" | "Uncommon" | "Rare" | "Very Rare" | "Legendary" | "Artifact";
+  description?: string;
   origin: ReferenceOrigin;
   aiVisibility: AIVisibility;
   lastModified?: number;
@@ -19,7 +22,6 @@ export interface BaseReferenceTemplate {
 export interface DamageTypeTemplate extends BaseReferenceTemplate {
   isElemental: boolean;
   resistanceMultiplier?: number; // 0.5 for half, 2 for double, etc.
-  description: string;
 }
 
 export interface ResourceCost {
@@ -28,7 +30,6 @@ export interface ResourceCost {
 }
 
 export interface ActionTemplate extends BaseReferenceTemplate {
-  name: string;
   level?: number; // 0 for cantrip/basic, 1+ for tiered power (slots, ki, etc)
   targeting: {
     scope: "self" | "single" | "multiple" | "all";
@@ -45,8 +46,11 @@ export interface ActionTemplate extends BaseReferenceTemplate {
     context?: string; 
   }[];
   resourceCosts: ResourceCost[];
-  description: string;
   linkedActionId?: string; // v4.6.2 support for shared global actions
+  
+  // Weapon Action System
+  charges?: number; // Number of uses before rest (default 1)
+  rechargeType?: 'short' | 'long' | 'unlimited'; // When charges refresh
 }
 
 export interface WeaponTemplate extends BaseReferenceTemplate {
@@ -55,7 +59,7 @@ export interface WeaponTemplate extends BaseReferenceTemplate {
   damage: string;
   damageType: string | DamageTypeTemplate;
   properties: string[];
-  actions: (ActionTemplate | string)[]; // Weapons can have multiple action types (objects or reference IDs)
+  weaponActions?: string[]; // Array of ACTION entity IDs for weapon-specific special moves
   cost: number; // in gold
   weight: number; // in lbs
 }
@@ -104,6 +108,8 @@ export interface ConditionTemplate extends BaseReferenceTemplate {
   effects: string[];
 }
 
+export type ShopType = "blacksmith" | "alchemist" | "doctor" | "general" | "innkeeper" | "magic_shop";
+
 export interface NPCArchetype extends BaseReferenceTemplate {
   occupation: string;
   personalityTraits: string[];
@@ -111,6 +117,8 @@ export interface NPCArchetype extends BaseReferenceTemplate {
   bonds: string[];
   flaws: string[];
   commonDialogue: string[];
+  stockInventoryId?: string; // Specialized inventory for merchants
+  shopType?: ShopType; // NEW: Specific shop category
 }
 
 export interface EnemyArchetype extends BaseReferenceTemplate {
@@ -148,6 +156,13 @@ export interface CommonReferenceDB {
   enemyArchetypes: EnemyArchetype[];
   backgrounds: BackgroundTemplate[];
   actions: ActionTemplate[];
+  damageTypes: DamageTypeTemplate[];
+  feats?: any[];
+  items: any[];
+  npcs: NPCArchetype[];
+  enemies: EnemyArchetype[];
+  inventory: any[];
+  
   // High-level engine mappings
   NPC: NPCArchetype[];
   ENEMY: EnemyArchetype[];

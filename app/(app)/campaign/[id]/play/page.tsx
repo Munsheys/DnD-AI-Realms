@@ -12,7 +12,10 @@ import { DiceRoller } from "@/components/game/DiceRoller";
 import { BottomMapPanel } from "@/components/game/BottomMapPanel";
 import { Loader2 } from "lucide-react";
 import { entityToCharacter } from "@/lib/game/entityHelpers";
-import { WorldEntity, ItemData, SpellData } from "@/lib/types/entity";
+import { WorldEntity, ItemData, SpellData, NPCData, isNPCEntity } from "@/lib/types/entity";
+import { MerchantTradeModal } from "@/components/MerchantTradeModal";
+import { useMerchantTrade } from "@/lib/hooks/useMerchantTrade";
+import { ShoppingBag } from "lucide-react";
 
 export default function GamePage({
   params,
@@ -61,6 +64,94 @@ export default function GamePage({
     return () => clearInterval(timer);
   }, [isProcessing]);
 
+  // AUTO-TRIGGER NARRATION for INIT phase
+  useEffect(() => {
+    if (gameState?.phase === "INIT" && !isProcessing && !loading) {
+      console.log("[PLAYER] Auto-triggering initial narration...");
+      handleAction("."); // Empty action to trigger DM opening
+    }
+  }, [gameState?.phase, isProcessing, loading]);
+
+  const handleAction = async (actionText: string) => {
+    if (isProcessing) return;
+    setIsProcessing(true);
+    
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: [{ role: "user", content: actionText, characterId: currentUserCharacterId }],
+          campaignId,
+          characterId: currentUserCharacterId,
+        }),
+      });
+
+      if (!response.body) throw new Error("No response body");
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let done = false;
+      let buffer = "";
+
+      while (!done) {
+        const { value, done: doneReading } = await reader.read();
+        done = doneReading;
+        if (value) {
+            const chunkValue = decoder.decode(value, { stream: true });
+            buffer += chunkValue;
+        }
+      }
+      
+      const state = await getGameStateAction(campaignId);
+      setGameState(state);
+
+      // AUTOMATIC TRADE MODAL TRIGGER
+      // If the AI response contains a TRADE intent signal, open the modal for the user
+      try {
+        const jsonMatch = buffer.match(/__SIGNALS__\n([\s\S]*)/);
+        if (jsonMatch && jsonMatch[1]) {
+          const signals = JSON.parse(jsonMatch[1]);
+          if (signals.intent?.intent === "trade" && state) {
+            // Find the nearest merchant to open the modal for
+            const currentSceneId = state.scene.location;
+            const merchant = Object.values(state.entities).find(e => 
+              isNPCEntity(e) && 
+              (e.data as NPCData).locationId === currentSceneId && 
+              ((e.data as NPCData).stockInventoryId || (e.data as NPCData).occupation?.toLowerCase().includes("merchant"))
+            );
+            
+            if (merchant) {
+              console.log("[PLAYER] Auto-triggering Trade Modal for merchant:", merchant.id);
+              openTrade(merchant.id);
+            }
+          }
+        }
+      } catch (e) {
+        console.warn("Failed to parse signals for trade trigger:", e);
+      }
+
+    } catch (error) {
+      console.error("Action error:", error);
+      alert("Failed to process action. See console.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // Merchant Integration
+  const { tradeState, openTrade, closeTrade, handleBuy, handleSell } = useMerchantTrade(
+    gameState,
+    handleAction
+  );
+
+  // Find if there's a merchant in the current scene
+  const merchantInScene = gameState ? Object.values(gameState.entities).find(e => 
+    isNPCEntity(e) && 
+    (e.data as NPCData).locationId === gameState.scene.location && 
+    (e.data as NPCData).occupation === "merchant"
+  ) : null;
+
   if (loading)
     return (
       <div className="h-screen bg-black flex items-center justify-center text-white">
@@ -108,60 +199,6 @@ export default function GamePage({
     }
   };
 
-  const handleAction = async (actionText: string) => {
-    if (isProcessing) return;
-    setIsProcessing(true);
-    
-    // Optimistic UI: Add user message immediately
-    const tempMsg = {
-        id: "temp-user",
-        role: "user" as const,
-        content: actionText,
-        timestamp: Date.now()
-    };
-    
-    // We can't easily mutate the message list here without state for it, 
-    // but the NarrativeDisplay takes props. let's assume valid state updates later.
-    
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: [{ role: "user", content: actionText, characterId: currentUserCharacterId }],
-          campaignId,
-          characterId: currentUserCharacterId,
-        }),
-      });
-
-      if (!response.body) throw new Error("No response body");
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let done = false;
-      let buffer = "";
-
-      while (!done) {
-        const { value, done: doneReading } = await reader.read();
-        done = doneReading;
-        const chunkValue = decoder.decode(value, { stream: true });
-        buffer += chunkValue;
-        
-        // In a real implementation we would stream the text to NarrativeDisplay here
-        // For now, we wait for completion or signals
-      }
-      
-      // Force refresh state after action matches
-      const state = await getGameStateAction(campaignId);
-      setGameState(state);
-
-    } catch (error) {
-      console.error("Action error:", error);
-      alert("Failed to process action. See console.");
-    } finally {
-      setIsProcessing(false);
-    }
-  };
 
   return (
     <div className="h-screen bg-slate-950 text-slate-100 flex overflow-hidden">
@@ -240,6 +277,18 @@ export default function GamePage({
                   onInputChange={() => {}}
                 />
               </div>
+
+              {/* Trade Trigger */}
+              {merchantInScene && (
+                <button
+                  onClick={() => openTrade(merchantInScene.id)}
+                  className="px-6 py-4 bg-amber-600 hover:bg-amber-500 text-white rounded-2xl font-bold flex flex-col items-center gap-1 transition-all shadow-lg shadow-amber-900/20 active:scale-95 border border-amber-500/50 group"
+                >
+                  <ShoppingBag className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                  <span className="text-[10px] uppercase tracking-widest">Trade</span>
+                </button>
+              )}
+
               {/* Dice Roller Overlay */}
               {gameState.pendingRolls.length > 0 && (
                 <div className="absolute bottom-24 right-4 z-50">
@@ -272,6 +321,19 @@ export default function GamePage({
         inventory={inventory}
         spells={spells}
       />
+
+      {/* Merchant Modal */}
+      {tradeState.merchant && (
+        <MerchantTradeModal
+          isOpen={tradeState.isOpen}
+          onClose={closeTrade}
+          merchant={tradeState.merchant}
+          merchantInventory={tradeState.merchantInventory}
+          playerGold={currentPlayer.gold || 0}
+          onBuyItem={handleBuy}
+          onSellItem={handleSell}
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,63 @@
+{
+  "items": [
+    { "id": "potion-healing-basic", "name": "Potion of Healing", "description": "A red liquid that glimmers when agitated. Restores 2d4+2 HP.", "rarity": "Common", "itemType": "potion", "cost": 50, "weight": 0.5, "origin": "core" },
+    { "id": "potion-poison-basic", "name": "Basic Poison", "description": "A dark, viscous liquid. Coats a weapon to deal extra damage.", "rarity": "Uncommon", "itemType": "poison", "cost": 100, "weight": 0.5, "origin": "core" },
+    { "id": "rope-hempen", "name": "Hempen Rope (50ft)", "description": "Strong, durable rope useful for climbing or binding.", "rarity": "Common", "itemType": "adventuring_gear", "cost": 1, "weight": 10, "origin": "core" },
+    { "id": "torch", "name": "Torch", "description": "Burns for 1 hour, providing bright light for 20ft.", "rarity": "Common", "itemType": "adventuring_gear", "cost": 0.1, "weight": 1, "origin": "core" },
+    { "id": "healers-kit", "name": "Healer's Kit", "description": "Leather pouch containing bandages, salves, and splints.", "rarity": "Common", "itemType": "tool", "cost": 5, "weight": 3, "origin": "core" },
+    { "id": "alchemists-fire", "name": "Alchemist's Fire", "description": "Sticky, adhesive fluid that ignites when exposed to air.", "rarity": "Uncommon", "itemType": "consumable", "cost": 50, "weight": 1, "origin": "core" }
+  ],
+  "weapons": [
+    { "id": "longsword-basic", "name": "Steel Longsword", "description": "A well-balanced blade forged from tempered steel", "rarity": "Common", "itemType": "weapon", "type": "Martial", "category": "Melee", "damage": "1d8", "damageType": "slashing", "properties": ["Versatile (1d10)"], "cost": 15, "weight": 3, "origin": "core" },
+    { "id": "dagger-assassin", "name": "Assassin's Fang", "description": "A sleek dagger with a blackened blade", "rarity": "Uncommon", "itemType": "weapon", "type": "Simple", "category": "Melee", "damage": "1d4", "damageType": "piercing", "properties": ["Finesse", "Light", "Thrown (20/60)"], "cost": 50, "weight": 1, "origin": "core" },
+    { "id": "greataxe-berserker", "name": "Berserker Greataxe", "description": "A massive double-bladed axe that thirsts for battle", "rarity": "Rare", "itemType": "weapon", "type": "Martial", "category": "Melee", "damage": "1d12", "damageType": "slashing", "properties": ["Heavy", "Two-Handed"], "cost": 200, "weight": 7, "origin": "core" }
+  ],
+  "armor": [
+    { "id": "leather-armor-basic", "name": "Hardened Leather Armor", "description": "Reinforced leather offering basic protection", "rarity": "Common", "itemType": "armor", "type": "Light", "ac": 11, "strengthRequirement": 0, "stealthDisadvantage": false, "cost": 10, "weight": 10, "origin": "core" },
+    { "id": "chainmail-standard", "name": "Steel Chainmail", "description": "Interlocking metal rings providing solid defense", "rarity": "Common", "itemType": "armor", "type": "Heavy", "ac": 16, "strengthRequirement": 13, "stealthDisadvantage": true, "cost": 75, "weight": 55, "origin": "core" },
+    { "id": "plate-enchanted", "name": "Enchanted Plate Armor", "description": "Masterwork plate with faint magical runes", "rarity": "Rare", "itemType": "armor", "type": "Heavy", "ac": 18, "strengthRequirement": 15, "stealthDisadvantage": true, "cost": 1500, "weight": 65, "origin": "core" }
+  ],
+  "spells": [
+    { "id": "fireball-classic", "name": "Fireball", "description": "A bright streak flashes to a point, then blossoms into an explosion of flame", "level": 3, "school": "Evocation", "classes": ["Wizard", "Sorcerer"], "resourceCosts": [{ "type": "spell slot", "amount": 3 }], "damageInstances": [{ "formula": "8d6", "type": "fire" }], "targeting": { "scope": "single", "targetType": "enemy", "range": 150 }, "duration": { "type": "instantaneous" }, "origin": "core" },
+    { "id": "healing-word", "name": "Healing Word", "description": "A creature of your choice regains hit points", "level": 1, "school": "Evocation", "classes": ["Cleric", "Bard", "Druid"], "resourceCosts": [{ "type": "spell slot", "amount": 1 }], "damageInstances": [{ "formula": "1d4", "type": "healing" }], "targeting": { "scope": "single", "targetType": "ally", "range": 60 }, "duration": { "type": "instantaneous" }, "origin": "core" },
+    { "id": "shield-spell", "name": "Shield", "description": "An invisible barrier of magical force protects you", "level": 1, "school": "Abjuration", "classes": ["Wizard", "Sorcerer"], "resourceCosts": [{ "type": "reaction", "amount": 1 }], "damageInstances": [], "targeting": { "scope": "self", "targetType": "ally", "range": 0 }, "duration": { "type": "turns", "turns": 1 }, "origin": "core" }
+  ],
+  "npcArchetypes": [
+    { "id": "merchant-friendly", "name": "Friendly Merchant", "backstory": "A traveling salesman with connections across the realm", "personality": "Cheerful and opportunistic, always looking for the next deal", "race": "Human", "class": "Commoner", "hp": 10, "stats": { "STR": 10, "DEX": 12, "CON": 10, "INT": 14, "WIS": 13, "CHA": 16 }, "origin": "core" },
+    { "id": "guard-captain", "name": "Guard Captain", "backstory": "A veteran soldier who rose through the ranks", "personality": "Stern but fair, values duty above all", "race": "Dwarf", "class": "Fighter", "hp": 45, "stats": { "STR": 16, "DEX": 12, "CON": 14, "INT": 10, "WIS": 12, "CHA": 10 }, "origin": "core" },
+    { "id": "sage-mysterious", "name": "Mysterious Sage", "backstory": "A keeper of ancient knowledge with secrets to share", "personality": "Cryptic and wise, speaks in riddles", "race": "Elf", "class": "Wizard", "hp": 22, "stats": { "STR": 8, "DEX": 14, "CON": 10, "INT": 18, "WIS": 16, "CHA": 12 }, "origin": "core" }
+  ],
+  "enemyArchetypes": [
+    { "id": "goblin-raider", "name": "Goblin Raider", "abilities": ["Nimble Escape", "Pack Tactics"], "threatLevel": "Minion", "ac": 13, "hp": 7, "stats": { "STR": 8, "DEX": 14, "CON": 10, "INT": 10, "WIS": 8, "CHA": 8 }, "origin": "core" },
+    { "id": "orc-warrior", "name": "Orc Warrior", "abilities": ["Aggressive", "Relentless Endurance"], "threatLevel": "Elite", "ac": 14, "hp": 30, "stats": { "STR": 16, "DEX": 12, "CON": 16, "INT": 7, "WIS": 11, "CHA": 10 }, "origin": "core" },
+    { "id": "dragon-young-red", "name": "Young Red Dragon", "abilities": ["Fire Breath", "Frightful Presence", "Flight"], "threatLevel": "Boss", "ac": 18, "hp": 178, "stats": { "STR": 23, "DEX": 10, "CON": 21, "INT": 14, "WIS": 11, "CHA": 19 }, "origin": "core" }
+  ],
+  "conditions": [
+    { "id": "poisoned-condition", "name": "Poisoned", "duration": "1 minute", "effectType": "Debuff", "mechanicalEffect": "Disadvantage on attack rolls and ability checks", "origin": "core" },
+    { "id": "blessed-condition", "name": "Blessed", "duration": "1 minute", "effectType": "Buff", "mechanicalEffect": "+1d4 to attack rolls and saving throws", "origin": "core" },
+    { "id": "stunned-condition", "name": "Stunned", "duration": "1 round", "effectType": "Condition", "mechanicalEffect": "Incapacitated, cannot move, automatically fail STR and DEX saves", "origin": "core" }
+  ],
+  "actions": [
+    { "id": "action-melee-basic", "name": "Melee Attack", "description": "Strike an enemy with a melee weapon", "level": 1, "targeting": { "scope": "single", "targetType": "enemy", "range": 5 }, "duration": { "type": "instantaneous" }, "damageInstances": [{ "formula": "1d8", "type": "slashing" }], "damageType": "slashing", "resourceCosts": [{ "type": "action", "amount": 1 }], "origin": "core" },
+    { "id": "action-power-strike", "name": "Power Strike", "description": "Channel your strength into a devastating blow", "level": 2, "targeting": { "scope": "single", "targetType": "enemy", "range": 5 }, "duration": { "type": "instantaneous" }, "damageInstances": [{ "formula": "2d8", "type": "bludgeoning" }], "damageType": "bludgeoning", "resourceCosts": [{ "type": "action", "amount": 1 }], "origin": "core" },
+    { "id": "action-arcane-blast", "name": "Arcane Blast", "description": "Unleash a bolt of raw magical energy", "level": 1, "targeting": { "scope": "single", "targetType": "enemy", "range": 60 }, "duration": { "type": "instantaneous" }, "damageInstances": [{ "formula": "1d10", "type": "force" }], "damageType": "force", "resourceCosts": [{ "type": "action", "amount": 1 }], "origin": "core" }
+  ],
+  "damageTypes": [
+    { "id": "fire-damage", "name": "Fire", "isElemental": true, "resistanceMultiplier": 0.5, "description": "Searing flames that burn and cauterize", "origin": "core" },
+    { "id": "slashing-damage", "name": "Slashing", "isElemental": false, "resistanceMultiplier": 0.5, "description": "Cutting damage from bladed weapons", "origin": "core" },
+    { "id": "radiant-damage", "name": "Radiant", "isElemental": true, "resistanceMultiplier": 0.5, "description": "Holy light that burns the wicked", "origin": "core" }
+  ],
+  "sceneTemplates": [
+    { "id": "forest-clearing", "difficultyRange": { "min": 1, "max": 3 }, "baseDescription": "A peaceful forest clearing with dappled sunlight", "origin": "core" },
+    { "id": "dungeon-corridor", "difficultyRange": { "min": 3, "max": 7 }, "baseDescription": "A dark stone corridor lit by flickering torches", "origin": "core" },
+    { "id": "throne-room", "difficultyRange": { "min": 7, "max": 10 }, "baseDescription": "A grand throne room with towering pillars", "origin": "core" }
+  ],
+  "campingSupplies": [
+    { "id": "roasted-chicken", "name": "Roasted Chicken", "description": "A hearty roasted chicken, provides substantial sustenance", "itemType": "camping_supply", "supplyValue": 15, "rarity": "Common", "cost": 5, "weight": 2, "origin": "core" },
+    { "id": "meat-dumpling", "name": "Meat Dumpling", "description": "Steamed dumplings filled with seasoned meat", "itemType": "camping_supply", "supplyValue": 5, "rarity": "Common", "cost": 2, "weight": 0.5, "origin": "core" },
+    { "id": "loin-steak", "name": "Loin Steak", "description": "A thick cut of premium beef loin", "itemType": "camping_supply", "supplyValue": 35, "rarity": "Uncommon", "cost": 15, "weight": 3, "origin": "core" },
+    { "id": "trail-rations", "name": "Trail Rations", "description": "Standard adventurer rations - dried meat, hardtack, and nuts", "itemType": "camping_supply", "supplyValue": 10, "rarity": "Common", "cost": 3, "weight": 1, "origin": "core" },
+    { "id": "fresh-bread", "name": "Fresh Bread", "description": "A warm loaf of crusty bread", "itemType": "camping_supply", "supplyValue": 8, "rarity": "Common", "cost": 1, "weight": 0.5, "origin": "core" },
+    { "id": "cheese-wheel", "name": "Cheese Wheel", "description": "A full wheel of aged cheese", "itemType": "camping_supply", "supplyValue": 12, "rarity": "Common", "cost": 4, "weight": 2, "origin": "core" }
+  ]
+}

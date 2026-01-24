@@ -1,7 +1,6 @@
 import { GameState, Character, Enemy, ActionIntent } from "@/lib/types/game";
 import { calculateInitiative } from "./diceEngine";
-import { WorldEntity, LocationData, EnemyData } from "@/lib/types/entity";
-import { isLocationEntity } from "@/lib/types/entity";
+import { WorldEntity, LocationData, EnemyData, isLocationEntity, isPlayerEntity, isEnemyEntity, isNPCEntity } from "@/lib/types/entity";
 
 /**
  * Combat Probability System
@@ -145,10 +144,12 @@ export function assessActionRisk(actionText: string, intent?: ActionIntent): num
  * Helper to extract initiative-relevant stats from different entity types
  */
 function getInitiativeStats(entity: WorldEntity): { id: string; stats: { dex: number } } {
-  if (entity.type === "player") {
-    return { id: entity.id, stats: { dex: (entity.data as any).stats.dex } };
-  } else if (entity.type === "enemy") {
-    return { id: entity.id, stats: { dex: (entity.data as any).stats.dex } };
+  if (isPlayerEntity(entity)) {
+    return { id: entity.id, stats: { dex: entity.data.stats.dex } };
+  } else if (isEnemyEntity(entity)) {
+    return { id: entity.id, stats: { dex: entity.data.stats.dex } };
+  } else if (isNPCEntity(entity)) {
+    return { id: entity.id, stats: { dex: entity.data.stats.dex } };
   }
   return { id: entity.id, stats: { dex: 10 } };
 }
