@@ -1,5 +1,6 @@
+
 import { NextResponse } from 'next/server';
-import { saveReferenceEntity } from '@/lib/db/reference';
+import { saveReferenceEntity, clearAllReferenceEntities } from '@/lib/db/reference';
 import { promises as fs } from 'fs';
 import path from 'path';
 
@@ -18,6 +19,9 @@ const TYPE_MAP: Record<string, any> = {
 
 export async function POST() {
   try {
+    // 1. Clear existing DB
+    await clearAllReferenceEntities();
+    
     const seedPath = path.join(process.cwd(), 'lib/data/reference-seeds.json');
     const fileContent = await fs.readFile(seedPath, 'utf-8');
     const SEED_DATA = JSON.parse(fileContent);

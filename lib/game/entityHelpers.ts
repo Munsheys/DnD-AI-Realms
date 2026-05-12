@@ -162,6 +162,8 @@ export function entityToCharacter(entity: WorldEntity, state?: GameState): Chara
     knownSpellIds: data.knownSpellIds,
     spellSlots: data.spellSlots,
     conditions: (data as any).conditions || [],
+    alignment: (data as any).alignment || { morality: 0, order: 0 },
+    learnedActionIds: (data as any).learnedActionIds || [],
   };
 }
 
@@ -182,6 +184,7 @@ export function getEntities(
   state: GameState,
   entityIds: string[]
 ): WorldEntity[] {
+  if (!entityIds) return [];
   return entityIds
     .map((id) => state.entities[id] as WorldEntity)
     .filter((e) => e !== undefined);
@@ -717,6 +720,29 @@ export function applyAISignals(
         }
       }
     }
+  }
+
+  // 5. Process Alignment Shifts
+  if (signals.shiftAlignment) {
+    const { updateAlignment } = require("./reputationSystem");
+    signals.shiftAlignment.forEach(shift => {
+      newState = updateAlignment(newState, shift.characterId, shift.dimension, shift.delta);
+    });
+  }
+
+  // 6. Process Reputation Shifts
+  if (signals.shiftReputation) {
+    const { updateFactionReputation } = require("./reputationSystem");
+    signals.shiftReputation.forEach(shift => {
+      newState = updateFactionReputation(newState, shift.characterId, shift.factionName, shift.delta);
+    });
+  }
+
+  // 7. Process Combat Joining
+  if ((signals as any).joinCombat) {
+    const { joinCombat } = require("./combatLogic");
+    const joinMsg = (signals as any).joinCombat;
+    newState = joinCombat(newState, joinMsg.sceneId, joinMsg.characterId, joinMsg.side);
   }
 
   return newState;

@@ -287,12 +287,36 @@ export interface BaseCharacterData {
   knownSpellIds: string[];
   
   // Combat State
-  conditions: string[]; // e.g. "grappled", "poisoned", "unconscious"
+  conditions: ConditionType[]; 
   deathSaves?: {
     successes: number;
     failures: number;
   };
 }
+
+export type ConditionType = 
+  | "blinded"
+  | "charmed"
+  | "deafened"
+  | "frightened"
+  | "grappled"
+  | "incapacitated"
+  | "invisible"
+  | "paralyzed"
+  | "petrified"
+  | "poisoned"
+  | "prone"
+  | "restrained"
+  | "stunned"
+  | "unconscious"
+  | "exhaustion"
+  | "concentration"
+  | "divine_favor"
+  | "blessed"
+  | "flying"
+  | "heroism"
+  | "polymorphed"
+  | "dead";
 
 // Stats Block
 export interface CharacterStats {
@@ -307,6 +331,7 @@ export interface CharacterStats {
 // Player Data
 export interface PlayerData extends BaseCharacterData {
   userId: string;
+  learnedActionIds: string[]; // NEW: Permanent repository for discovered techniques/magic
 }
 
 // NPC Data
@@ -383,12 +408,26 @@ export interface SceneTemplateData {
   difficultyRange: { min: number; max: number };
 }
 
-// Effect Data
+// NEW: Generic Effect Architecture
+export type EffectType = "damage" | "heal" | "condition" | "stat_mod";
+
+export interface EffectComponent {
+  effectType: EffectType;
+  subtype?: string; // e.g. "slashing", "fire", "poisoned", "str"
+  amount: number;   // Calculated value
+  
+  // Timing & Application Logic
+  isInstant: boolean;   // If true, applies immediately upon application
+  isOverTime: boolean;  // If true, applies at start of turn for 'duration' turns
+  duration?: number;    // Remaining duration in turns (required if isOverTime=true)
+}
+
 export interface EffectData {
+  name: string; // e.g. "Rupturing Strike", "Fireball"
+  description?: string;
+  sourceId: string;
   targetId: string;
-  duration: number;
-  effectType: "buff" | "debuff" | "condition";
-  mechanicalEffect?: string;
+  components: EffectComponent[];
 }
 
 // Quest Data

@@ -22,9 +22,9 @@ function generateStateHash(state: GameState, actorId: string, sceneId: string): 
     actorId,
     sceneId,
     state.turnCount,
-    state.turnOrder.join(","),
+    (state.turnOrder || []).join(","),
     (state.memories || []).filter(m => m.active).map(m => m.id + m.timestamp).join(","),
-    Object.values(state.entities).filter(e => e.status === "active" || e.status === "destroyed").map(e => e.id + e.lastModified).join(",")
+    Object.values(state.entities || {}).filter(e => e.status === "active" || e.status === "destroyed").map(e => e.id + (e.lastModified || 0)).join(",")
   ];
   return parts.join("|");
 }
@@ -153,12 +153,26 @@ ${softCanon.map(m => `- ${m.name}: ${m.description}`).join("\n") || "None"}
     return sameLocation && (e.status === "active" || e.status === "destroyed");
   }).sort((a, b) => (a.status === "active" ? -1 : 1));
 
+  // 5.5. ACTIVE EFFECTS (Status Effects, DoTs, Buffs)
+  const activeEffects = Object.values(state.entities).filter(e => 
+      e.type === "effect" && 
+      e.status === "active" && 
+      (e.data as any).targetId
+  );
+  
+  const effectInfo = activeEffects.map(e => {
+      const data = e.data as any;
+      const targetName = state.entities[data.targetId]?.name || "Unknown";
+      const components = data.components || [];
+      return `- [EFFECT] ${e.name} on ${targetName}: ${e.description}. Components: ${components.map((c: any) => `${c.effectType} (${c.duration || 'instant'} turns)`).join(", ")}`;
+  }).join("\n");
+
   const entityInfo = proximalEntities.map(e => {
     return `- ${e.name} (${e.type}): ${e.description} [STATUS: ${e.status}]`;
   }).join("\n");
 
   // 6. RECENT WORLD EVENTS
-  const worldEvents = state.campaignSeed.worldEvents.slice(-3);
+  const worldEvents = (state.campaignSeed?.worldEvents || []).slice(-3);
   const historyInfo = worldEvents.length > 0 ? `
 [RECENT WORLD EVENTS]
 ${worldEvents.map(e => `- ${e}`).join("\n")}
@@ -169,13 +183,15 @@ ${worldEvents.map(e => `- ${e}`).join("\n")}
   if (state.turnCount > 0 && state.turnCount % 10 === 0 && (state.narrativeAnchors?.length || 0) > 0) {
     anchorInfo = `
 [NARRATIVE ANCHORS] (Immutable Context)
-${state.narrativeAnchors.map(a => `- ${a.name}: ${a.description}`).join("\n")}
+${(state.narrativeAnchors || []).map(a => `- ${a.name}: ${a.description}`).join("\n")}
 `;
   }
 
   // 4. Known Neighbors (Names only - to allow proposals for travel)
-  const neighbors = getEntities(state, currentScene.data.connectedLocationIds).filter(isLocationEntity);
-  const neighborInfo = neighbors.map(n => `- ${n.name} (ID: ${n.id})`).join("\n");
+  const neighborInfo = getEntities(state, currentScene.data.connectedLocationIds || [])
+    .filter(isLocationEntity)
+    .map(n => `- ${n.name} (ID: ${n.id})`)
+    .join("\n");
 
   // 8. SYSTEM INSTRUCTIONS
   // 8. SYSTEM INSTRUCTIONS
@@ -196,7 +212,12 @@ Provide ONLY structured intent analysis. No flavor, no outcome description.
 Classify intent into: AUTO_ALLOW, REQUIRES_ROLL, PROPOSE_ENTITY, PROPOSE_SPELL, DENY.` :
 `[NARRATION MODE]
 Describe events ONLY after engine authorization.
-Split output into [ACTION] (immediate tension/uncertainty) and [RESOLUTION] (engine-confirmed outcome).`}
+Split output into four distinct parts:
+1. [NARRATION] - Narrate the current situation, atmosphere, or state of the world before the action.
+2. [ACTION] - Immediate physical intent, movement, or building tension of the attempt.
+3. [CALCULATION] - (Only if provided in Engine Directive) Mechanical impact, dice results, or HP changes.
+4. [RESOLUTION] - The definitive engine-confirmed outcome of the event.
+Ensure each tag is on its own line.`}
 
 [OUTPUT FORMAT]
 ${state.phase === "INTENT_EVALUATION" ?
@@ -214,10 +235,14 @@ __SIGNALS__
   }
 }` :
 `1. Narration:
+[NARRATION]
+(Describe situation)
 [ACTION]
 (Describe attempt)
+[CALCULATION]
+(Describe mechanics only if relevant)
 [RESOLUTION]
-(Describe result)
+(Describe final resulting state)
 
 2. Signals:
 __SIGNALS__
@@ -243,6 +268,9 @@ ${anchorInfo}
 
 [VISIBLE ENTITIES]
 ${entityInfo || "None"}
+
+[ACTIVE STATUS EFFECTS]
+${effectInfo || "None"}
 
 [VISIBLE NEIGHBORS]
 ${neighborInfo || "None"}

@@ -352,10 +352,9 @@ const NESTED_CONFIGS: Record<string, EntityGenConfig> = {
   },
   SPELL: {
     entityType: "SPELL",
+    inheritsFrom: "ACTION",
     allowReferenceDB: true,
     fields: [
-      { fieldName: "name", source: "ai", description: "Spell name" },
-      { fieldName: "level", source: "engine", description: "Spell level (0-9)" },
       { fieldName: "school", source: "engine", description: "abjuration, conjuration, etc" },
       {
         fieldName: "classes",
@@ -366,7 +365,6 @@ const NESTED_CONFIGS: Record<string, EntityGenConfig> = {
           { fieldName: "className", source: "engine", type: "string", isEntity: true, linkedEntityType: "CLASS" }
         ]
       },
-      { fieldName: "castingTime", source: "engine", description: "action, bonus action, reaction" },
       { fieldName: "range", source: "engine", description: "Distance or area" },
       {
         fieldName: "components",
@@ -386,29 +384,7 @@ const NESTED_CONFIGS: Record<string, EntityGenConfig> = {
           { fieldName: "type", source: "engine", type: "string" },
           { fieldName: "concentration", source: "engine", type: "boolean" }
         ]
-      },
-      { 
-        fieldName: "damageInstances", 
-        source: "engine", 
-        type: "list",
-        description: "Damage/Healing logic",
-        fields: [
-          { fieldName: "formula", source: "engine", type: "string" },
-          { fieldName: "type", source: "engine", isEntity: true, linkedEntityType: "DAMAGE_TYPE" }
-        ]
-      },
-      { 
-        fieldName: "targeting", 
-        source: "engine", 
-        type: "object",
-        description: "Who or what it hits",
-        fields: [
-          { fieldName: "scope", source: "engine", type: "string" },
-          { fieldName: "targetType", source: "engine", type: "string" },
-          { fieldName: "count", source: "engine", type: "number" }
-        ]
-      },
-      { fieldName: "description", source: "ai", description: "Spell effect description" }
+      }
     ]
   },
   RACE: {

@@ -63,7 +63,34 @@ export function NarrativeDisplay({
                 <span>The Dungeon Master is weaving the tale...</span>
               </div>
             ) : latestDmMessage ? (
-              <ReactMarkdown>
+              <ReactMarkdown
+                components={{
+                    blockquote: ({node, ...props}) => (
+                        <div className="my-6 p-4 bg-indigo-950/30 border-l-2 border-indigo-500/50 rounded-r shadow-inner-md overflow-hidden relative group">
+                            <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-indigo-500/5 to-transparent pointer-events-none" />
+                            <div className="font-mono text-sm text-indigo-300 relative z-10 italic">
+                                {props.children}
+                            </div>
+                        </div>
+                    ),
+                    strong: ({node, ...props}) => {
+                        const content = String(props.children);
+                        if (content === "Situation:") {
+                            return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-tighter bg-amber-500/10 text-amber-400 border border-amber-500/20 mr-2">Situation</span>;
+                        }
+                        if (content === "Action:") {
+                            return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-tighter bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 mr-2">Action</span>;
+                        }
+                        if (content === "Resolution:") {
+                            return <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-tighter bg-sky-500/10 text-sky-400 border border-sky-500/20 mr-2">Resolution</span>;
+                        }
+                        if (content === "Engine calculation:") {
+                            return <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Engine Analysis</span>;
+                        }
+                        return <strong className="text-amber-200 font-bold" {...props} />;
+                    }
+                }}
+              >
                 {latestDmMessage.content.replace(
                   /<CHOICE_\d>[\s\S]*?<\/CHOICE_\d>/g,
                   ""

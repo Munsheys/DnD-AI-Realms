@@ -280,3 +280,27 @@ export function subscribeToFullReferenceDB(callback: (db: CommonReferenceDB) => 
     callback(db_obj);
   });
 }
+
+/**
+ * Clears the entire reference DB collection.
+ * DANGER: This is a destructive action for reseeding.
+ */
+export async function clearAllReferenceEntities(): Promise<void> {
+    const refCollection = collection(db, COLLECTION_NAME);
+    const snapshot = await getDocs(refCollection);
+    
+    // Batch delete (max 500 per batch)
+    // Simple implementation for decent size collections
+    // For large collections, we'd chunk it.
+    const batch = (await import("firebase/firestore")).writeBatch(db);
+    let count = 0;
+    
+    snapshot.forEach((doc) => {
+        batch.delete(doc.ref);
+        count++;
+    });
+    
+    if (count > 0) {
+        await batch.commit();
+    }
+}

@@ -262,7 +262,24 @@ export const EntityCard: React.FC<EntityCardProps> = ({
                                         <div className="flex items-center gap-2">
                                             <span className="font-mono text-xs text-slate-300 font-medium bg-slate-900 px-2 py-0.5 rounded border border-slate-800">{field.fieldName}</span>
                                             {field.isEntity && <span className="text-[9px] font-black text-indigo-400 uppercase">ENT</span>}
+                                            {field.type === 'list' && <span className="text-[9px] font-black text-emerald-400 uppercase bg-emerald-500/10 px-1 rounded">LIST</span>}
+                                            {field.type === 'object' && <span className="text-[9px] font-black text-amber-400 uppercase bg-amber-500/10 px-1 rounded">OBJ</span>}
                                         </div>
+                                        {/* Nested Fields Preview */}
+                                        {field.fields && field.fields.length > 0 && (
+                                            <div className="mt-2 pl-2 border-l-2 border-slate-800">
+                                                <div className="text-[9px] text-slate-500 font-black uppercase mb-1">Structure</div>
+                                                <div className="space-y-1">
+                                                    {field.fields.map(sub => (
+                                                        <div key={sub.fieldName} className="flex items-center gap-2 text-[10px] text-slate-400">
+                                                            <span className="w-1 h-1 bg-slate-600 rounded-full"></span>
+                                                            <span className="font-mono">{sub.fieldName}</span>
+                                                            <span className="opacity-50 italic">({sub.type || 'string'})</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
                                     </td>
                                     <td className="px-6 py-3">
                                         <button 

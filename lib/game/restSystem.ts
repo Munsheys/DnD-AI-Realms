@@ -217,6 +217,10 @@ export function takeLongRest(
   const updatedPlayer = {
     ...playerData,
     hp: playerData.maxHp,
+    conditions: (playerData.conditions || []).filter(c => 
+        // Conditions that persistence through rest (e.g. 'dead', 'cursed' - if we add those)
+        ['dead', 'cursed'].includes(c)
+    ),
     restState: {
       shortRestsAvailable: 2,
       lastLongRest: Date.now(),

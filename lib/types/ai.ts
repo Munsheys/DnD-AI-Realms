@@ -29,6 +29,16 @@ export interface AIChatSignals extends EntitySignals {
       cha: number;
     };
   }>;
+  shiftAlignment?: Array<{
+      characterId: string;
+      dimension: "morality" | "order";
+      delta: number;
+  }>;
+  shiftReputation?: Array<{
+      characterId: string;
+      factionName: string;
+      delta: number;
+  }>;
 }
 
 export interface AIChatResponse {

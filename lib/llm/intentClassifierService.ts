@@ -9,10 +9,12 @@ export interface IntentClassifierInput {
 }
 
 export interface GranularAction {
-  intent: "ATTACK" | "USE_ITEM" | "TALK" | "TRADE" | "MOVE" | "UNKNOWN";
+  intent: "ATTACK" | "CAST_SPELL" | "USE_ITEM" | "TALK" | "TRADE" | "MOVE" | "GROUP_ACTION" | "UNKNOWN";
   actionText: string;
   isFlavor: boolean; // TRUE for purely narrative actions like "taunt" or "pull hood"
   targetEntityId?: string;
+  spellName?: string; // NEW: Extracted spell name
+  isUncertain?: boolean; // NEW: Signal for UI to prompt for parameters/target
   reason: string;
   metadata?: {
     tradeType?: "buy" | "sell";
@@ -45,11 +47,13 @@ export async function classifyIntent(
     Your job is to decompose player input into a sequence of granular actions.
     
     [CATEGORIES]
-    - ATTACK: Hostile physical or magical action against a target.
+    - ATTACK: Hostile physical action (strike, shoot) against a target.
+    - CAST_SPELL: Casting a magical spell or using a magical ability (e.g., "I cast fire bolt", "Heal Bob").
     - USE_ITEM: Interacting with an object, drinking a potion, using a tool.
     - TALK: Speaking to an NPC, shouting, or social interaction.
     - TRADE: Buying or selling items with a merchant/NPC.
     - MOVE: Changing location, traveling, or tactical repositioning.
+    - GROUP_ACTION: A synchronized maneuver involving multiple party members (e.g., "We sneak in", "Let's attack together").
     - UNKNOWN: Ambiguous input.
 
     [FLAVOR vs MECHANICAL]
@@ -61,21 +65,31 @@ export async function classifyIntent(
     - Extract item name from the request
     - Determine if it's a buy or sell transaction
 
+    [GROUP ACTION DETECTION]
+    - Identify if the player is proposing an action for the ENTIRE party or MENTIONED allies.
+    - Keywords: "We", "Let's", "Everyone", or naming other players.
+    - Set intent to GROUP_ACTION if the action requires coordination.
+
     [RULES]
     1. Output ONLY valid JSON.
     2. Decompose complex sentences into distinct steps.
     3. Identify "actionText" (brief 2-4 word summary).
     4. Provide "targetEntityId" if a target is matched from [KNOWN ENTITIES].
-    5. For TRADE intents, include "metadata" with tradeType and itemName.
+    5. For CAST_SPELL intents, identify the "spellName" clearly.
+    6. For TRADE intents, include "metadata" with tradeType and itemName.
+    7. UNCERTAINTY: If intent requires a target (ATTACK, TALK, TRADE, CAST_SPELL) but none is clearly mentioned or matched, set "isUncertain": true. 
+    8. UNCERTAINTY: If the player action is ambiguous or "hallucinates" an object not in [KNOWN ENTITIES], set "isUncertain": true.
 
     [OUTPUT FORMAT]
     {
       "actions": [
         {
-          "intent": "ATTACK | USE_ITEM | TALK | TRADE | MOVE | UNKNOWN",
+          "intent": "ATTACK | CAST_SPELL | USE_ITEM | TALK | TRADE | MOVE | UNKNOWN",
           "actionText": "...",
           "isFlavor": boolean,
           "targetEntityId": "...",
+          "spellName": "...", // Only for CAST_SPELL
+          "isUncertain": boolean,
           "reason": "...",
           "metadata": { "tradeType": "buy|sell", "itemName": "..." } // Only for TRADE
         }
@@ -148,6 +162,7 @@ export function mapToEngineIntents(
 ): ActionIntent[] {
   const intentMap: Record<string, ActionIntent["intent"]> = {
     "ATTACK": "combat",
+    "CAST_SPELL": "magic",
     "USE_ITEM": "exploration",
     "TALK": "social",
     "TRADE": "trade",
@@ -164,7 +179,9 @@ export function mapToEngineIntents(
     isFlavor: action.isFlavor,
     evaluation: action.intent === "TRADE" 
       ? "TRADE_REQUESTED" 
-      : (action.isFlavor ? "AUTO_ALLOW" : "REQUIRES_ROLL"),
+      : (action.intent === "GROUP_ACTION" ? "PROPOSE_ACTION" : (action.isFlavor ? "AUTO_ALLOW" : (action.intent === "CAST_SPELL" ? "PROPOSE_SPELL" : "REQUIRES_ROLL"))),
+    isUncertain: action.isUncertain,
+    suggestedSpell: action.spellName ? { name: action.spellName } : undefined,
     metadata: action.metadata
   }));
 }

@@ -84,9 +84,11 @@ export interface SceneOperationResult {
   combatCheckResult?: CombatCheckResult;
   saveRequired: boolean;
   narrationRequired: boolean;
-  decision?: "ALLOW" | "ROLL_REQUIRED" | "DENY" | "PROPOSE_ENTITY" | "PROPOSE_SPELL"; // NEW: Engine decision
+  decision?: "ALLOW" | "ROLL_REQUIRED" | "DENY" | "PROPOSE_ENTITY" | "PROPOSE_SPELL" | "PROPOSE_ACTION"; // NEW: Engine decision
+  isUncertain?: boolean; // NEW: Triggers UI approval popup
   message?: string;
   error?: string;
+  payload?: any; // NEW: Mechanical calculation data for UI
 }
 
 
@@ -331,16 +333,18 @@ export function processPlayerAction(
       };
     }
 
-    // Handle Proposas (Entity/Spell)
-    if (intent.evaluation === "PROPOSE_ENTITY" || intent.evaluation === "PROPOSE_SPELL") {
-       // Engine verification: can this be proposed?
-       // For now, we allow proposals to be resolved in RESOLUTION phase if they don't violate hard rules
+    // Handle Proposals (Entity/Spell/Action) or Uncertainty
+    if (intent.evaluation === "PROPOSE_ENTITY" || intent.evaluation === "PROPOSE_SPELL" || intent.evaluation === "PROPOSE_ACTION" || intent.isUncertain) {
+       // Transition to PENDING_APPROVAL if uncertain or if it's a discovery that requires confirmation
+       const needsApproval = intent.isUncertain || intent.evaluation === "PROPOSE_ACTION";
+       
        return {
-         newState: { ...state, phase: "RESOLUTION" },
+         newState: { ...state, phase: needsApproval ? "PENDING_APPROVAL" : "RESOLUTION" },
          combatTriggered: false,
          saveRequired: false,
          narrationRequired: false,
-         decision: intent.evaluation
+         decision: intent.evaluation as any,
+         isUncertain: intent.isUncertain
        };
     }
 
@@ -452,5 +456,84 @@ export function processPlayerAction(
     saveRequired: combatTriggered,
     narrationRequired,
     message: combatTriggered ? "Conflict arises!" : undefined
+  };
+}
+
+/**
+ * Processes a direct system command (bypassing LLM intent classification)
+ */
+export function processSystemCommand(
+  state: GameState,
+  userId: string,
+  command: string,
+  payload?: any
+): SceneOperationResult {
+  const currentScene = getCurrentScene(state, userId);
+  const characterId = Object.keys(state.entities).find(id => {
+    const ent = state.entities[id];
+    return ent.type === "player" && (ent.data as any).userId === userId;
+  }) || userId;
+  const character = state.entities[characterId];
+
+  if (!currentScene || !character) {
+    return { newState: state, combatTriggered: false, saveRequired: false, narrationRequired: false };
+  }
+
+  const { takeShortRest, takeLongRest } = require("./restSystem");
+  const { performRoll, getStatModifier } = require("./diceEngine");
+
+  let message = "";
+  let newState = { ...state };
+  let calculationData: any = {};
+
+  switch (command) {
+    case "REST_SHORT":
+      const hitDiceToUse = payload?.hitDice || 1;
+      const updatedPlayerShort = takeShortRest(character.data, hitDiceToUse);
+      newState.entities[characterId] = { ...character, data: updatedPlayerShort, lastModified: Date.now() };
+      message = `[REST_SHORT] You take a moment to bind your wounds and catch your breath.`;
+      calculationData = { hitDiceUsed: hitDiceToUse, hpRecovered: updatedPlayerShort.hp - (character.data as any).hp };
+      break;
+
+    case "REST_LONG":
+      const { getInventoryItems, entityToCharacter: e2c } = require("./entityHelpers");
+      const inventory = getInventoryItems(e2c(character, state), state).map((i: any) => ({ ref: { id: i.id, quantity: (i.data as any).quantity || 1 }, entity: i }));
+      const level = (character.data as any).level || 1;
+      const longRestResult = takeLongRest(character.data, level, inventory);
+      
+      if (longRestResult.success) {
+        newState.entities[characterId] = { ...character, data: longRestResult.playerData, lastModified: Date.now() };
+        message = `[REST_LONG] ${longRestResult.message}`;
+        calculationData = { consumed: longRestResult.consumedItems };
+      } else {
+        return { newState: state, combatTriggered: false, saveRequired: false, narrationRequired: true, error: longRestResult.message };
+      }
+      break;
+
+    case "SEARCH":
+      const mod = getStatModifier((character.data as any).stats.wis || 10);
+      const roll = performRoll({
+        characterId,
+        type: "d20",
+        reason: "Perception Check",
+        modifier: mod,
+        difficultyClass: 12 // Standard DC for simple search
+      });
+      message = `[SEARCH] You narrow your eyes, scanning the area for anything out of place.`;
+      calculationData = { roll };
+      break;
+
+    default:
+      return { newState: state, combatTriggered: false, saveRequired: false, narrationRequired: false, error: "Unknown system command." };
+  }
+
+  return {
+    newState,
+    combatTriggered: false,
+    saveRequired: true,
+    narrationRequired: true,
+    message,
+    decision: "ALLOW",
+    payload: calculationData
   };
 }

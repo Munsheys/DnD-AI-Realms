@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { Send, Zap, Shield, Eye, MessageCircle } from "lucide-react";
+import { Send, Zap, Shield, Eye, MessageCircle, Map, BedDouble, Search } from "lucide-react";
 import { Phase } from "@/lib/types/game";
 
 interface ActionPanelProps {
@@ -67,6 +67,37 @@ export function ActionPanel({
             <div className="absolute left-0 top-0 bottom-0 w-1 bg-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity" />
           </Button>
         ))}
+      </div>
+
+      {/* System Procedures Row */}
+      <div className="grid grid-cols-3 gap-2 py-1">
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            disabled={isDisabled}
+            onClick={() => onActionSubmit("[SYSTEM_ACTION_SEARCH]")}
+            className="h-9 gap-2 text-[10px] uppercase font-black tracking-widest bg-slate-950/40 border border-slate-800 hover:border-emerald-500/50 text-emerald-400/70 hover:text-emerald-300 transition-all shadow-inner"
+          >
+              <Search className="w-3 h-3" /> Search
+          </Button>
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            disabled={isDisabled}
+            onClick={() => onActionSubmit("[SYSTEM_ACTION_REST_SHORT]")}
+            className="h-9 gap-2 text-[10px] uppercase font-black tracking-widest bg-slate-950/40 border border-slate-800 hover:border-amber-500/50 text-amber-400/70 hover:text-amber-300 transition-all shadow-inner"
+          >
+              <Map className="w-3 h-3" /> Short Rest
+          </Button>
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            disabled={isDisabled}
+            onClick={() => onActionSubmit("[SYSTEM_ACTION_REST_LONG]")}
+            className="h-9 gap-2 text-[10px] uppercase font-black tracking-widest bg-slate-950/40 border border-slate-800 hover:border-indigo-500/50 text-indigo-400/70 hover:text-indigo-300 transition-all shadow-inner"
+          >
+              <BedDouble className="w-3 h-3" /> Long Rest
+          </Button>
       </div>
 
       {/* Custom Input */}

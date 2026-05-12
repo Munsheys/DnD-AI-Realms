@@ -22,7 +22,7 @@ interface PlayerHudProps {
   onItemReference?: (name: string) => void;
 }
 
-type TabType = "inventory" | "equipment" | "spells";
+type TabType = "inventory" | "equipment" | "spells" | "techniques";
 
 export function PlayerHud({
   character,
@@ -184,6 +184,18 @@ export function PlayerHud({
               <Sparkles className="w-3 h-3" />
               Spells
             </button>
+            <button
+              onClick={() => setActiveTab("techniques")}
+              className={cn(
+                "flex-1 flex items-center justify-center gap-2 h-10 text-[10px] font-medium transition-all border-b-2 uppercase tracking-wide",
+                activeTab === "techniques"
+                  ? "bg-slate-800 border-indigo-500 text-indigo-300"
+                  : "border-transparent text-slate-400 hover:text-slate-300 hover:bg-slate-800/50"
+              )}
+            >
+              <Sword className="w-3 h-3" />
+              Techniques
+            </button>
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
@@ -212,9 +224,9 @@ export function PlayerHud({
                         <span className="text-[10px] text-slate-600 uppercase tracking-tight">
                           {item.data.itemType}
                         </span>
-                        {item.data.properties?.damage && (
+                        {(item.data as any).properties?.damage && (
                           <span className="text-xs font-bold text-rose-400">
-                            {item.data.properties.damage}
+                            {(item.data as any).properties.damage}
                           </span>
                         )}
                       </div>
@@ -375,14 +387,14 @@ export function PlayerHud({
                             {equipped.name}
                           </span>
                           <div className="flex items-center gap-2">
-                            {equipped.data.properties?.armorClass && (
+                            {(equipped.data as any).properties?.armorClass && (
                               <span className="text-[10px] text-blue-400">
-                                +{equipped.data.properties.armorClass} AC
+                                +{(equipped.data as any).properties.armorClass} AC
                               </span>
                             )}
-                            {equipped.data.properties?.damage && (
+                            {(equipped.data as any).properties?.damage && (
                               <span className="text-[10px] text-rose-400 font-bold">
-                                {equipped.data.properties.damage}
+                                {(equipped.data as any).properties.damage}
                               </span>
                             )}
                           </div>
@@ -426,6 +438,40 @@ export function PlayerHud({
                     <Sparkles className="w-8 h-8 text-slate-700 mb-2" />
                     <p className="text-slate-400 text-xs font-medium">
                       No spells learned
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "techniques" && (
+              <div className="flex flex-col gap-2">
+                {(character as any).learnedActionIds?.map((actionId: string) => (
+                  <div
+                    key={actionId}
+                    className="group flex flex-col p-3 bg-slate-900/50 border border-slate-800 rounded-xl hover:border-rose-500/50 hover:bg-slate-900 transition-all cursor-pointer select-none relative overflow-hidden"
+                  >
+                    <div className="absolute top-0 right-0 p-1 opacity-20 group-hover:opacity-100 transition-opacity">
+                        <Sword className="w-3 h-3 text-rose-400" />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-rose-300 font-bold uppercase tracking-tight">
+                        {actionId.replace('discovered-', '').replace(/-/g, ' ')}
+                      </span>
+                      <span className="text-[9px] text-slate-500 uppercase font-black">
+                        MANEUVER
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-500 mt-1 italic line-clamp-1">
+                      Learned from Discovery
+                    </p>
+                  </div>
+                ))}
+                {(!(character as any).learnedActionIds || (character as any).learnedActionIds.length === 0) && (
+                  <div className="flex flex-col items-center justify-center h-full text-center py-12">
+                    <Sword className="w-8 h-8 text-slate-700 mb-2 opacity-50" />
+                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">
+                      No Discovery Techniques
                     </p>
                   </div>
                 )}

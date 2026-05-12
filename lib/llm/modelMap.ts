@@ -16,7 +16,8 @@ export const MODEL_MAP = {
   npcRoleplay: getEnv("NPC_ROLEPLAY_MODEL", "llama3.1:8b"),
   combatNarrator: getEnv("COMBAT_NARRATOR_MODEL", "llama3.1:8b"),
   worldNarrator: getEnv("WORLD_NARRATOR_MODEL", "llama3.1:8b"),
-  sceneGenerator: getEnv("SCENE_GENERATOR_MODEL", "llama3.1:8b")
+  sceneGenerator: getEnv("SCENE_GENERATOR_MODEL", "llama3.1:8b"),
+  npcDecision: getEnv("NPC_DECISION_MODEL", "llama3.1:8b")
 };
 
 export const OLLAMA_CONFIG = {
@@ -27,8 +28,8 @@ export const OLLAMA_CONFIG = {
 
 // 4.6+ Granular Gemini Models
 export const GEMINI_MODELS = {
-  flash: "gemini-1.5-flash", // Fast/Cheap (Logic, Intent)
-  pro: "gemini-1.5-pro",     // Reasoning/Creative (Narrative, Entities)
+  flash: "gemini-1.5-flash-latest", // Fast/Cheap (Logic, Intent)
+  pro: "gemini-1.5-pro-latest",     // Reasoning/Creative (Narrative, Entities)
   legacy: "gemini-pro"       // Fallback
 };
 
@@ -40,7 +41,8 @@ export const GEMINI_SERVICE_MAP: Record<string, string> = {
   "combat-narrator": GEMINI_MODELS.pro,
   "world-narrator": GEMINI_MODELS.pro,
   "scene-generator": GEMINI_MODELS.pro,
-  "narrator-service": GEMINI_MODELS.pro
+  "narrator-service": GEMINI_MODELS.pro,
+  "npc-decision": GEMINI_MODELS.flash
 };
 
 export const GEMINI_CONFIG = {

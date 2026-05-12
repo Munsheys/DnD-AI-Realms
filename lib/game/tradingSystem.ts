@@ -38,6 +38,16 @@ export interface TransactionResult {
   success: boolean;
   message: string;
   newState?: GameState;
+  dealerCounter?: number; // NPC's counter-offer price
+  phase?: "COMPLETED" | "NEGOTIATING" | "FAILED";
+}
+
+export interface NegotiatedDeal {
+    itemId: string;
+    quantity: number;
+    playerOffer: number;
+    merchantCounter?: number;
+    status: "PENDING" | "ACCEPTED" | "REJECTED";
 }
 
 // ============================================================================
@@ -456,4 +466,57 @@ export function executeTransaction(
       newState
     };
   }
+}
+
+/**
+ * Evaluates a player's offer and generates a counter-offer if appropriate.
+ * Logic: 
+ * - If offer >= item value: Accept immediately.
+ * - If offer < 50% of value: Reject (NPC insulted).
+ * - If offer between 50%-100%: Chance to counter based on Persuasion.
+ */
+export function evaluateCounterOffer(
+    state: GameState,
+    playerId: string,
+    merchantId: string,
+    itemId: string,
+    playerOffer: number
+): { decision: "ACCEPT" | "COUNTER" | "REJECT", counterPrice?: number, reason: string } {
+    const item = getEntity(state, itemId);
+    const merchant = getEntity(state, merchantId);
+    if (!item || !isItemEntity(item) || !merchant || !isNPCEntity(merchant)) {
+        return { decision: "REJECT", reason: "Invalid trade entities." };
+    }
+
+    const value = calculateItemPrice(item, "buy"); // NPC's base asking price
+    const player = getEntity(state, playerId);
+    const chaMod = player && isPlayerEntity(player) ? Math.floor(((player.data.stats as any).cha - 10) / 2) : 0;
+    
+    // NPC Greed factor (placeholder: default 1.2x markup for some NPCs)
+    const markupValue = Math.floor(value * 1.1);
+
+    if (playerOffer >= markupValue) {
+        return { decision: "ACCEPT", reason: `The merchant accepts your generous offer of ${playerOffer}g.` };
+    }
+
+    if (playerOffer < value * 0.6) {
+        return { decision: "REJECT", reason: `The merchant is insulted by such a low offer.` };
+    }
+
+    // Counter offer logic
+    // NPC tries to meet in the middle, influenced by player Charisma
+    const gap = markupValue - playerOffer;
+    const concessionPercent = Math.min(0.5, (chaMod * 5) / 100); // Max 50% concession if high charisma
+    const reduction = Math.floor(gap * concessionPercent);
+    const counter = markupValue - reduction;
+
+    if (counter <= playerOffer) {
+        return { decision: "ACCEPT", reason: "Your persuasion wins them over. They accept your price." };
+    }
+
+    return { 
+        decision: "COUNTER", 
+        counterPrice: counter, 
+        reason: `The merchant shakes their head. "I can't go that low. How about ${counter}g?"` 
+    };
 }

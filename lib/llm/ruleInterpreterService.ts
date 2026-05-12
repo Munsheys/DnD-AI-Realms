@@ -11,10 +11,11 @@ export interface RuleInterpreterInput {
 }
 
 export interface RuleInterpretation {
-  decision: "AUTO_ALLOW" | "REQUIRE_ROLL" | "PROPOSE_ENTITY" | "DENY";
+  decision: "AUTO_ALLOW" | "REQUIRE_ROLL" | "PROPOSE_ENTITY" | "PROPOSE_ACTION" | "DENY";
   reason: string;
   rollType?: string;
   dc?: number;
+  isUncertain?: boolean; // NEW: Prompt UI for targeting/parameters
 }
 
 // Helper to compile prompt (Restored)
@@ -30,7 +31,8 @@ function compileRuleInterpreterPrompt(gameState: any, input: RuleInterpreterInpu
     Determine:
     1. Is this a feasible action?
     2. Does it require a roll? (Attack, Skill Check, Save)
-    3. Is it proposing a new entity? (e.g. "I look for a sword")
+    3. Is it proposing a new entity or combat maneuver? (e.g. "I look for a sword", "I use a criss-cross pattern")
+    4. Is the intent underspecified? (e.g. "I attack" without a target mentioned in a room of multiple enemies). Set "isUncertain": true if targeting or parameters are missing.
 
     MODE RULES:
     - SIMULTANEOUS (Exploration/Social): Prefer AUTO_ALLOW for feasible flavor actions that don't directly bypass major obstacles or deal damage (e.g., "I sit down", "I look at the moon").
@@ -38,10 +40,12 @@ function compileRuleInterpreterPrompt(gameState: any, input: RuleInterpreterInpu
 
     Respond in JSON:
     {
-      "decision": "AUTO_ALLOW" | "REQUIRE_ROLL" | "PROPOSE_ENTITY" | "DENY",
+      "decision": "AUTO_ALLOW" | "REQUIRE_ROLL" | "PROPOSE_ENTITY" | "PROPOSE_ACTION" | "DENY",
       "reason": "Brief explanation",
       "rollType": "Ability (Skill)" (if decision is REQUIRE_ROLL),
-      "dc": number (if decision is REQUIRE_ROLL)
+      "dc": number (if decision is REQUIRE_ROLL),
+      "isUncertain": boolean (True if UI needs to show a parameter/targeting popup),
+      "proposedAction": { "name": string, "effect": string, "resourceCost": string } (if PROPOSE_ACTION)
     }
   `;
 }
@@ -80,10 +84,10 @@ export async function interpretRules(
       throw new Error("No JSON found in Rule Interpreter response");
     }
 
-    const interpretation: RuleInterpretation = JSON.parse(jsonMatch[0]); // TODO: Validate with schema
+    const interpretation: RuleInterpretation & { proposedAction?: any } = JSON.parse(jsonMatch[0]); // TODO: Validate with schema
     
     // Validate response
-    if (!["AUTO_ALLOW", "REQUIRE_ROLL", "PROPOSE_ENTITY", "DENY"].includes(interpretation.decision)) {
+    if (!["AUTO_ALLOW", "REQUIRE_ROLL", "PROPOSE_ENTITY", "PROPOSE_ACTION", "DENY"].includes(interpretation.decision)) {
       throw new Error(`Invalid decision: ${interpretation.decision}`);
     }
     

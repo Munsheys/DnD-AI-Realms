@@ -11,6 +11,9 @@ import { useUser } from "@clerk/nextjs";
 import { Send, User, Bot, Dna, Shield, Map as MapIcon, History, Sword, Sparkles, ChevronLeft, ChevronRight, BookOpen, Save, Settings } from "lucide-react";
 import { useGameState } from "@/lib/hooks/useGameState";
 import { SceneGraph } from "./SceneGraph";
+import { DiscoveryPopup } from "./DiscoveryPopup";
+import { TradeNegotiation } from "./TradeNegotiation";
+import { GroupSyncPopup } from "./GroupSyncPopup";
 import { cn } from "@/lib/utils";
 
 export function GameSession({ campaignId }: { campaignId?: string }) {
@@ -39,6 +42,8 @@ export function GameSession({ campaignId }: { campaignId?: string }) {
   const [choices, setChoices] = useState<string[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [viewMode, setViewMode] = useState<"chat" | "story">("chat");
+  const [discoveryData, setDiscoveryData] = useState<any>(null);
+  const [isDiscoveryOpen, setIsDiscoveryOpen] = useState(false);
 
   const onSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -63,6 +68,7 @@ export function GameSession({ campaignId }: { campaignId?: string }) {
   useEffect(() => {
     const lastMessage = messages[messages.length - 1];
     if (lastMessage?.role === "assistant" && !aiLoading) {
+      // 1. Choice extraction
       const matches = [];
       for (let i = 1; i <= 4; i++) {
         const regex = new RegExp(`<CHOICE_${i}>(.*?)</CHOICE_${i}>`, "s");
@@ -70,8 +76,72 @@ export function GameSession({ campaignId }: { campaignId?: string }) {
         if (match) matches.push(match[1].trim());
       }
       if (matches.length > 0) setChoices(matches);
+
+      // 2. Discovery/Signals extraction
+      const signalsMatch = lastMessage.content.match(/__SIGNALS__\n([\s\S]*)$/);
+      if (signalsMatch) {
+          try {
+              const signals = JSON.parse(signalsMatch[1]);
+              if (signals.requiresApproval) {
+                  const intent = signals.intent;
+                  setDiscoveryData({
+                      type: intent?.intent === "combat" ? "ACTION" : "ITEM",
+                      name: intent?.proposedAction?.name || intent?.actionText,
+                      details: intent?.proposedAction?.effect || intent?.reason,
+                      cost: intent?.proposedAction?.resourceCost,
+                      uncertain: signals.isUncertain
+                  });
+                  setIsDiscoveryOpen(true);
+              }
+              
+              if (signals.tradeDeal) {
+                  setDiscoveryData((prev: any) => ({ ...prev, tradeDeal: signals.tradeDeal }));
+              }
+          } catch (e) {
+              console.error("Failed to parse signals", e);
+          }
+      }
     }
   }, [messages, aiLoading]);
+
+  const handleAcceptDiscovery = async (payload: any) => {
+    setIsDiscoveryOpen(false);
+    // Send acceptance to engine - this will formally learn it and resume
+    append({ 
+        role: "user", 
+        content: `[SYSTEM_ACCEPT] ${payload.name}`,
+    });
+  };
+
+  const handleDeclineDiscovery = () => {
+    setIsDiscoveryOpen(false);
+    append({ 
+        role: "user", 
+        content: `[SYSTEM_DECLINE] I'll pass on that.`,
+    });
+  };
+
+  // --- Negotiation Handlers ---
+  const handleTradeAccept = async () => {
+    append({ role: "user", content: `[SYSTEM_TRADE_ACCEPT]` });
+  };
+
+  const handleTradeCounter = async (amount: number) => {
+    append({ role: "user", content: `[SYSTEM_TRADE_COUNTER] ${amount}` });
+  };
+
+  const handleTradeReject = async () => {
+    append({ role: "user", content: `[SYSTEM_TRADE_REJECT]` });
+  };
+
+  // --- Sync Handlers ---
+  const handleSyncAccept = async () => {
+    append({ role: "user", content: `[SYSTEM_SYNC_ACCEPT] ${charId}` });
+  };
+
+  const handleSyncReject = async () => {
+    append({ role: "user", content: `[SYSTEM_SYNC_REJECT] ${charId}` });
+  };
 
   const cleanContent = (content: string) => {
     let clean = content;
@@ -213,7 +283,41 @@ export function GameSession({ campaignId }: { campaignId?: string }) {
             )}
             <div ref={bottomRef} />
           </div>
-        </ScrollArea>
+
+            <DiscoveryPopup 
+              isOpen={isDiscoveryOpen}
+              data={discoveryData}
+              onAccept={handleAcceptDiscovery}
+              onDecline={handleDeclineDiscovery}
+            />
+
+            {/* Trade Negotiation Overlay */}
+            {gameState?.phase === "TRADING" && discoveryData?.tradeDeal && (
+                <TradeNegotiation 
+                    npcName={discoveryData.tradeDeal.npcName || "The Merchant"}
+                    itemName={discoveryData.tradeDeal.itemName || "Item"}
+                    basePrice={discoveryData.tradeDeal.basePrice || 100}
+                    currentOffer={discoveryData.tradeDeal.currentOffer || 0}
+                    merchantCounter={discoveryData.tradeDeal.merchantCounter}
+                    onAccept={handleTradeAccept}
+                    onCounter={handleTradeCounter}
+                    onReject={handleTradeReject}
+                />
+            )}
+
+            {/* Group Action Sync Overlay */}
+            {gameState?.phase === "GROUP_SYNC" && gameState.groupAction && (
+                <GroupSyncPopup 
+                    proposerName={gameState.entities[gameState.groupAction.proposingPlayerId]?.name || "Ally"}
+                    actionText={gameState.groupAction.actionText}
+                    involvedPlayerNames={gameState.groupAction.targetPlayerIds.map(id => gameState.entities[id]?.name || "???")}
+                    acceptedPlayerNames={gameState.groupAction.acceptedPlayerIds.map(id => gameState.entities[id]?.name || "???")}
+                    expiresAt={gameState.groupAction.expiresAt}
+                    onAccept={handleSyncAccept}
+                    onReject={handleSyncReject}
+                />
+            )}
+          </ScrollArea>
 
         {/* Action Controls */}
         <footer className="p-4 border-t border-slate-900 bg-slate-950/80 backdrop-blur-xl">
