@@ -1,6 +1,7 @@
 import { GameState, Character, Enemy, ActionIntent } from "@/lib/types/game";
 import { calculateInitiative } from "./diceEngine";
 import { WorldEntity, LocationData, EnemyData, isLocationEntity, isPlayerEntity, isEnemyEntity, isNPCEntity } from "@/lib/types/entity";
+import { processEffects } from "./effectSystem";
 
 /**
  * Combat Probability System
@@ -164,8 +165,13 @@ export function startCombat(
   enemyEntityIds: string[]
 ): GameState {
   // 1. Fetch entities from registry
+  // NEW: Filter out hidden players (they don't join unless detected)
   const combatants = [
-    ...playerEntityIds.map(id => state.entities[id]),
+    ...playerEntityIds.map(id => state.entities[id]).filter(e => {
+        if (!e) return false;
+        if (isPlayerEntity(e) && (e.data as any).isHidden) return false;
+        return true;
+    }),
     ...enemyEntityIds.map(id => state.entities[id])
   ].filter(Boolean);
 
@@ -182,6 +188,7 @@ export function startCombat(
         isActive: true,
         round: 1,
         enemyIds: enemyEntityIds,
+        playerIds: playerEntityIds,
         turnOrder,
         activeCharacterId: turnOrder[0],
         turnCount: 1,
@@ -205,10 +212,29 @@ export function nextCombatTurn(state: GameState, sceneId: string): GameState {
   const nextRound =
     nextIndex === 0 ? combat.round + 1 : combat.round;
 
+  // Process Effects (Ticks/Expirations) at start of turn/round? 
+  // D&D usually does it at start of character turn or end of turn.
+  // Simplified: Process all scene effects when round increments OR on every turn?
+  // Let's do it on every turn to catch "Start of Turn" effects for the UPCOMING character.
+  // Actually, EffectSystem iterates all effects. Ideally we only trigger those belonging to nextId?
+  // For MVP: Process ALL effects in the scene once per turn.
+  // Be careful not to double-tick if we have multiple people.
+  // Correct logic: Effects have their own initiative/timing usually.
+  // Simplified for MVP: Process effects when Round increments.
+  
+  let newState = { ...state };
+  if (nextRound > combat.round) {
+      const effectRes = processEffects(newState, sceneId);
+      newState = effectRes.newState;
+      if (effectRes.messages.length > 0) {
+          console.log(`[ENGINE] Effects processed in ${sceneId}:`, effectRes.messages);
+      }
+  }
+
   return {
-    ...state,
+    ...newState,
     activeCombats: {
-      ...state.activeCombats,
+      ...newState.activeCombats,
       [sceneId]: {
         ...combat,
         activeCharacterId: nextId,
@@ -250,4 +276,55 @@ export function resolveCombat(state: GameState, sceneId: string): GameState {
   console.log(`[ENGINE] Combat Resolved in ${scene.name}. Danger reset to ${scene.data.startingDangerLevel.toFixed(2)}.`);
 
   return newState;
+}
+
+/**
+ * Allows a player to join an existing combat encounter.
+ * Side: 'party' (join allies) or 'enemy' (betray allies)
+ */
+export function joinCombat(
+    state: GameState,
+    sceneId: string,
+    playerId: string,
+    side: 'party' | 'enemy'
+): GameState {
+    const combat = state.activeCombats[sceneId];
+    if (!combat || !combat.isActive) return state;
+    
+    // Check if already in combat
+    if (combat.turnOrder.includes(playerId)) return state;
+
+    console.log(`[ENGINE] Player ${playerId} is JOINING combat on side: ${side}`);
+
+    // Update Turn Order
+    const p = state.entities[playerId];
+    const dex = p && (isPlayerEntity(p) || isEnemyEntity(p) || isNPCEntity(p)) ? p.data.stats.dex : 10;
+    
+    // Simple initiative insert: at the end of the round for now, or roll
+    const newTurnOrder = [...combat.turnOrder, playerId];
+
+    // If joining enemy side, add to enemyIds list
+    const newEnemyIds = side === 'enemy' ? [...combat.enemyIds, playerId] : combat.enemyIds;
+    
+    // Update State
+    let newState = {
+        ...state,
+        activeCombats: {
+            ...state.activeCombats,
+            [sceneId]: {
+                ...combat,
+                turnOrder: newTurnOrder,
+                enemyIds: newEnemyIds
+            }
+        }
+    };
+
+    // If part of enemy side, ensure we record the betrayal as a world event
+    if (side === 'enemy') {
+        const charName = state.entities[playerId]?.name || "Someone";
+        const { recordWorldEvent } = require("./entityHelpers");
+        newState = recordWorldEvent(newState, `BETRAYAL: ${charName} turned against their allies in ${state.entities[sceneId]?.name || "the area"}!`);
+    }
+
+    return newState;
 }

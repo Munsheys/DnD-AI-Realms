@@ -9,7 +9,10 @@ export type Phase =
   | "STATE_UPDATE"
   | "CHECK_END"
   | "END_SESSION"
-  | "PAUSED";
+  | "PAUSED"
+  | "PENDING_APPROVAL"
+  | "TRADING" // NEW: Lock input for negotiation
+  | "GROUP_SYNC"; // NEW: Wait for unanimous group action confirmation
 
 export type PhaseType = "SIMULTANEOUS" | "PRIORITY";
 
@@ -78,9 +81,15 @@ export interface Character {
   inventoryIds?: string[]; // NEW: Entity IDs for inventory items
   equippedIds?: string[]; // NEW: Entity IDs for equipped items
   knownSpellIds?: string[]; // NEW: Entity IDs for known spells
+  learnedActionIds?: string[]; // NEW: For discovered maneuvers/techniques
   hp: number;
   maxHp: number;
   conditions: string[]; // e.g., "poisoned", "blessed"
+  alignment: {
+      morality: number; // -100 (Evil) to 100 (Good)
+      order: number;    // -100 (Chaotic) to 100 (Lawful)
+  };
+  relationship?: "friendly" | "neutral" | "enemy"; // Principally for NPCs
   spellSlots?: Record<number, { current: number; max: number }>;
   gold: number;
 }
@@ -106,6 +115,15 @@ export interface CampaignSeed {
   questFlags: Record<string, boolean>; // "rescued_merchant", "defeated_dragon"
   worldEvents: string[]; // ["Village burned", "King assassinated"]
   pvpEnabled: boolean; // NEW: Global PvP toggle
+}
+
+export interface GroupActionRequest {
+    id: string;
+    proposingPlayerId: string;
+    targetPlayerIds: string[]; // Who needs to confirm
+    acceptedPlayerIds: string[];
+    actionText: string;
+    expiresAt: number;
 }
 
 export interface GameState {
@@ -138,6 +156,7 @@ export interface GameState {
   timeOfDay: "Morning" | "Afternoon" | "Evening" | "Night"; // NEW: Global clock
   mode?: "PLAY" | "SANDBOX_BOOTSTRAP"; // NEW: Game mode
   isLoading?: boolean; // NEW: Flag for multiplayer load indicators
+  groupAction?: GroupActionRequest; // NEW: Active group maneuver request
   sceneLocks: Record<string, { // sceneId -> Lock object
     isLocked: boolean;
     queue: Array<{ userId: string; action: string; timestamp: number }>;
@@ -148,6 +167,7 @@ export interface CombatState {
   isActive: boolean;
   round: number;
   enemyIds: string[];
+  playerIds: string[]; // players in this combat (for queue processor and NPC executor)
   turnOrder: string[]; // local turn order for this scene
   activeCharacterId?: string; // whose turn it is in THIS scene
   turnCount: number;
@@ -209,14 +229,15 @@ export interface ActionChoice {
 
 export interface ActionIntent {
   characterId: string;
-  intent: "combat" | "social" | "exploration" | "magic" | "stealth" | "movement" | "trade" | "PROPOSE_ENTITY" | "PROPOSE_SPELL";
-  evaluation?: "AUTO_ALLOW" | "REQUIRES_ROLL" | "DENY" | "PROPOSE_ENTITY" | "PROPOSE_SPELL" | "TRADE_REQUESTED";
+  intent: "combat" | "social" | "exploration" | "magic" | "stealth" | "movement" | "trade" | "flee" | "PROPOSE_ENTITY" | "PROPOSE_SPELL";
+  evaluation?: "AUTO_ALLOW" | "REQUIRES_ROLL" | "DENY" | "PROPOSE_ENTITY" | "PROPOSE_SPELL" | "PROPOSE_ACTION" | "TRADE_REQUESTED";
   reason?: string;
   actionText: string;
   targetEntityId?: string;
   suggestedEntity?: any; // For PROPOSE_ENTITY
   suggestedSpell?: any;  // For PROPOSE_SPELL
   isFlavor?: boolean; // TRUE for purely narrative actions
+  isUncertain?: boolean; // NEW: If true, UI shows approval popup
   meta?: Record<string, any>;
   metadata?: { // For TRADE intents
     tradeType?: "buy" | "sell";
